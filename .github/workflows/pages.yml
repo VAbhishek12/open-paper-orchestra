@@ -1,6 +1,7 @@
 # Publishes the dashboard to GitHub Pages.
 # Repo Settings -> Pages -> Source: GitHub Actions.
 # Repo Settings -> Secrets and variables -> Actions -> Variables -> API_BASE = your backend address.
+# Until API_BASE is set the job is skipped. After setting it, run the workflow once from the Actions tab.
 name: dashboard
 on:
   push:
@@ -12,6 +13,8 @@ permissions:
   id-token: write
 jobs:
   deploy:
+    # skipped until the API_BASE variable is set, so pushes before hosting is set up stay green
+    if: ${{ vars.API_BASE != '' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
