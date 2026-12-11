@@ -138,6 +138,15 @@ def _read_json(p: Path, default=None):
         return default
 
 
+def _kept_version(reviews: list[dict], stop_reason: str) -> str | None:
+    """Version whose text became paper_final: a rejected revision ("v2 scored lower; reverted") stops the loop,
+    so the one before it was kept; otherwise the last reviewed version was kept."""
+    m = re.match(r"v(\d+)\b.*revert", stop_reason)
+    if m:
+        return f"v{max(0, int(m.group(1)) - 1)}"
+    return reviews[-1]["version"] if reviews else None
+
+
 def quality_metrics(run_dir: str | Path) -> dict:
     """Paper-quality metrics computed only from the artifacts in a run folder."""
     d = Path(run_dir)
@@ -208,7 +217,8 @@ def quality_metrics(run_dir: str | Path) -> dict:
     q["review"] = {"history": hist, "versions": reviews, "initial": hist[0] if hist else None,
                    "final": final_overall,
                    "gain": round(final_overall - hist[0], 2) if hist and final_overall is not None else None,
-                   "iterations": max(0, len(hist) - 1)}
+                   "iterations": max(0, len(hist) - 1),
+                   "kept_version": _kept_version(reviews, summary.get("stop_reason") or "")}
 
     # ---- LaTeX / document
     pdf = d / "paper_final.pdf"
@@ -240,6 +250,10 @@ def run_metrics(run_dir: str | Path) -> dict:
     d = Path(run_dir)
     m = _read_json(d / "metrics.json")
     if m:
+        rv = (m.get("quality") or {}).get("review")
+        if rv is not None and "kept_version" not in rv:  # saved before this field existed
+            stop = (_read_json(d / "summary.json", {}) or {}).get("stop_reason") or ""
+            rv["kept_version"] = _kept_version(rv.get("versions") or [], stop)
         return m
     # older runs: only per-agent call counts were recorded (in summary.json)
     calls = (_read_json(d / "summary.json", {}) or {}).get("llm_calls") or {}

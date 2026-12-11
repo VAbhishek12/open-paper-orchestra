@@ -12,7 +12,6 @@ docs/build/
 *.fls
 *.fdb_latexmk
 *.synctex.gz
-!examples/sample_run/**
 *.log
 *.toc
 *.lof
@@ -23,5 +22,11 @@ site/
 .venv/
 venv/
 *.egg-info/
-.claude/settings.local.json
+.claude/
 docs/overleaf/code/
+
+# bundled example runs are kept whole (must stay after the patterns above)
+!examples/sample_run/**
+!examples/sample_cloud_run/**
+# LaTeX build logs hold local install paths
+examples/*/paper*.log

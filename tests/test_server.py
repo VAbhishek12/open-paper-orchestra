@@ -19,7 +19,8 @@ def test_health_and_dashboard(client):
 
 def test_sample_run_is_listed_with_metrics(client):
     runs = client.get("/api/runs").json()
-    assert runs[0]["id"] == "sample" and runs[0]["pdf"] is True
+    sample = next(r for r in runs if r["id"] == "sample")
+    assert sample["pdf"] is True and sample["sample_label"]
     d = client.get("/api/runs/sample").json()
     assert d["metrics"]["quality"]["citations"]["in_bibliography"] > 0
     assert "paper_final.pdf" in d["files"]
@@ -44,3 +45,28 @@ def test_job_validation(client, monkeypatch):
     r = client.post("/api/jobs", json={"idea": "x" * 30, "experimental_log": "y" * 30, "profile": "cloud"})
     assert r.status_code == 400 and "API key" in r.json()["detail"]
     assert client.post("/api/jobs/nope/approve", json={}).status_code == 404
+
+
+def test_providers_never_return_key_values(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-test-value-123")
+    monkeypatch.setattr(server, "_reachable", lambda base: False)
+    r = client.get("/api/providers")
+    body = r.json()
+    assert "secret-test-value-123" not in r.text
+    gem = next(p for p in body["providers"] if p["name"] == "gemini")
+    assert gem["server_key"] is True
+    assert set(body["profiles"]) == {"cloud", "local"} and "writer" in body["profiles"]["cloud"]
+
+
+def test_cloud_sample_is_listed():
+    c = TestClient(server.app)
+    ids = [r["id"] for r in c.get("/api/runs").json()]
+    assert ids[:2] == ["sample-cloud", "sample"]
+    d = c.get("/api/runs/sample-cloud").json()
+    assert d["metrics"]["quality"]["citations"]["citation_precision"] == 1.0
+    assert "paper_final.pdf" in d["files"]
+
+
+def test_kept_version_is_filled_for_saved_runs(client):
+    assert client.get("/api/runs/sample-cloud").json()["metrics"]["quality"]["review"]["kept_version"] == "v1"
+    assert client.get("/api/runs/sample").json()["metrics"]["quality"]["review"]["kept_version"] == "v0"

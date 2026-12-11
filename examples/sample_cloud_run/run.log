@@ -1,0 +1,58 @@
+21:32:45 [1/5] Outline Agent
+21:35:22    [llm] nvidia:nvidia/nemotron-3-ultra-550b-a55b failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
+21:38:09    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+21:38:09 [3/5] Literature Review Agent (parallel with Plotting)
+21:38:09 [2/5] Plotting Agent (parallel with Literature)
+21:38:09    [lit] 20 queries, 15 seed titles
+21:38:36    [plot] main_results_bar_chart: critic score 8 OK
+21:38:40    [lit] 139 verified candidates after cutoff/dedup
+21:38:51    [lit] citation registry: 35 papers -> references.bib
+21:38:54    [rag] full text: LoRA: Low-Rank Adaptation of Large Language Models
+21:38:59    [rag] full text: LLaMA: Open and Efficient Foundation Language Models
+21:39:02    [plot] experts_ablation_line_plot: critic score 3 
+21:39:07    [plot] method_overview_diagram: critic score 4 
+21:39:16    [plot] experts_ablation_line_plot: critic score 9 OK
+21:39:18    [rag] full text: Mistral 7B
+21:39:20    [rag] full text: Prefix-Tuning: Optimizing Continuous Prompts for Generation
+21:39:24    [rag] full text: Finetuned Language Models Are Zero-Shot Learners
+21:39:27    [rag] full text: Switch Transformers: Scaling to Trillion Parameter Models wi
+21:39:29    [rag] full text: SuperGLUE: A Stickier Benchmark for General-Purpose Language
+21:39:34    [rag] full text: GShard: Scaling Giant Models with Conditional Computation an
+21:39:34    [rag] 605 chunks from 35 papers (8 full text)
+21:39:42    [llm] nvidia:minimaxai/minimax-m3.1-flash failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
+21:39:42    [llm] gemini:gemini-flash-lite-latest failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
+21:39:42    [rag] embeddings unavailable, using keyword search only: ('Connection aborted.', ConnectionResetError(10054, 'An existing connection was 
+21:39:49    [llm] gemini:gemini-flash-lite-latest failed (retryable 503: [{
+  "error": {
+    "code": 503,
+    "message": "This model is cu); retry in 6s
+21:40:05    [plot] ablation_bar_chart: critic score 8 OK
+21:40:51    [plot] method_overview_diagram: critic score 7 OK
+21:41:39 [4/5] Section Writing Agent
+21:43:19    [write] method: 4964 chars
+21:44:20    [write] experiments: 6336 chars
+21:44:39    [write] conclusion: 1216 chars
+21:45:08 [5/5] Content Refinement Agent (simulated peer review)
+21:47:27    v0 overall=3.5 scores={'soundness': 2.0, 'presentation': 2.5, 'contribution': 2.0, 'clarity': 3.0, 'related_work': 2.0}
+21:47:49    [refine] revised abstract (2 issues)
+21:48:43    [refine] revised related_work (2 issues)
+21:49:42    [refine] revised experiments (2 issues)
+21:50:49    [refine] revised method (3 issues)
+21:51:10    [llm] gemini:gemini-3.5-flash failed (retryable 503: [{
+  "error": {
+    "code": 503,
+    "message": "This model is cu); retry in 3s
+21:54:37    [llm] gemini:gemini-3.5-flash failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
+21:54:51    [llm] gemini:gemini-3.5-flash failed (retryable 503: [{
+  "error": {
+    "code": 503,
+    "message": "This model is cu); retry in 6s
+21:58:21    v1 overall=4.5 (prev 3.5)
+21:58:21    accepted v1
+21:58:39    [refine] revised conclusion (2 issues)
+21:59:43    [refine] revised experiments (5 issues)
+22:01:21    [llm] nvidia:nvidia/nemotron-3-ultra-550b-a55b failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
+22:02:27    [refine] revised method (2 issues)
+22:03:58    v2 overall=4.0 (prev 4.5)
+22:03:58    rejected v2; reverting to previous version and halting
+22:04:03 Done in 31.3 min. Final: runs\demo_cloud\paper_final.tex (+PDF)

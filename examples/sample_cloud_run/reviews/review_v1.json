@@ -1,0 +1,143 @@
+{
+  "overall": 4.5,
+  "scores": {
+    "soundness": 2.5,
+    "presentation": 3.0,
+    "contribution": 2.5,
+    "clarity": 3.5,
+    "related_work": 3.5
+  },
+  "weaknesses": [
+    {
+      "section": "conclusion",
+      "issue": "Contradiction in trainable parameter budget accounting. Section 3.2 explicitly includes the 7.3M router parameters in the total budget calculation (66.0M / 0.44%), stating 'our reported 0.44% already accounts for the full RouteLoRA parameter set'. However, the Limitations section in Conclusion states 'The router parameters are not counted in the trainable budget', creating a clear contradiction.",
+      "suggestion": "Reconcile the parameter accounting across the text to ensure consistent reporting of whether router weights are included in the parameter count."
+    },
+    {
+      "section": "experiments",
+      "issue": "Lack of reproducibility details and statistical significance testing. The manuscript self-acknowledges that exact dataset compositions, prompt templates, and train/eval splits are omitted, and results reflect only a single training run without confidence intervals or seed variance.",
+      "suggestion": "Provide exact dataset specifications, prompt templates, and evaluation splits in an appendix, and conduct experiments across at least 3 random seeds reporting mean and standard deviation."
+    },
+    {
+      "section": "experiments",
+      "issue": "Incomplete reporting for the Mistral-7B evaluation. Table 2 presents only aggregate average accuracy, omitting the individual per-task breakdowns provided for LLaMA-2-7B in Table 1.",
+      "suggestion": "Expand Table 2 to include full per-task results across all eight benchmark datasets for Mistral-7B."
+    },
+    {
+      "section": "method",
+      "issue": "Incremental methodological novelty. Combining token-level top-k routing with low-rank adapters and standard auxiliary load-balancing losses is a direct synthesis of standard MoE mechanics (Switch Transformer) and LoRA, with limited algorithmic innovation beyond parameter placement.",
+      "suggestion": "Highlight unique technical insights or theoretical contributions that distinguish RouteLoRA from existing token-routed MoE-PEFT hybrids beyond empirical tuning."
+    },
+    {
+      "section": "experiments",
+      "issue": "The paper does not detail the exact composition of the multi-task instruction tuning mixture (datasets, prompt templates, and train/eval splits), raising concerns regarding reproducibility and potential train-test data contamination.",
+      "suggestion": "Clearly describe the precise training dataset mixture, task formatting, and prompt templates, and verify that test benchmark instances are cleanly held out from the training mixture."
+    },
+    {
+      "section": "experiments",
+      "issue": "All evaluation results are reported from a single training run per method without standard deviations or statistical significance tests across multiple random seeds.",
+      "suggestion": "Conduct experiments across at least 3 random seeds for main baselines and report mean performance along with standard errors to confirm statistical significance."
+    },
+    {
+      "section": "conclusion",
+      "issue": "There is a direct contradiction regarding parameter counting: Section 3.2 explicitly includes the router parameters (7.3M) in the 0.44% budget, whereas the Limitations paragraph in Section 5 states 'The router parameters are not counted in the trainable budget'.",
+      "suggestion": "Reconcile Section 5 with Section 3.2 to consistently state whether router parameters are included in the parameter count calculations."
+    },
+    {
+      "section": "experiments",
+      "issue": "The Mistral-7B evaluation (Table 2) only provides overall average accuracy across tasks without reporting per-task performance breakdowns.",
+      "suggestion": "Expand Table 2 to include individual per-benchmark task scores for Mistral-7B, matching the detailed reporting of Table 1."
+    },
+    {
+      "section": "method",
+      "issue": "The methodological novelty is somewhat incremental, as token-level top-k routing and the auxiliary load-balancing loss ($L_{bal} = K \\sum f_i p_i$) are directly imported from standard MoE literature (e.g., Switch Transformer) and applied to standard LoRA matrices.",
+      "suggestion": "Elaborate further on specific technical challenges unique to applying MoE routing at the low-rank PEFT scale compared to full MoE pretraining, and highlight specialized architectural adaptations."
+    }
+  ],
+  "raw": [
+    {
+      "summary": "This paper proposes RouteLoRA, a parameter-efficient multi-task fine-tuning method that attaches a pool of K low-rank experts (rank r=4) to every projection matrix in a Transformer backbone. Using a linear router with top-2 softmax and a Switch Transformer-style load balancing loss, tokens dynamically activate two experts per projection. Experiments on LLaMA-2-7B and Mistral-7B across eight reasoning and downstream benchmarks show accuracy improvements over LoRA, DoRA, and full fine-tuning at roughly 0.44% trainable parameter budget.",
+      "strengths": [
+        "Clear mathematical formulation of per-projection token routing and low-rank expert forward passes.",
+        "Comprehensive baseline comparison on LLaMA-2-7B including Full FT, LoRA, DoRA, and AdaLoRA across eight downstream benchmarks.",
+        "Thorough ablation studies analyzing the impact of expert pool size K, load balancing loss, top-1 vs. top-2 routing, and zero initialization."
+      ],
+      "weaknesses": [
+        {
+          "section": "conclusion",
+          "issue": "Contradiction in trainable parameter budget accounting. Section 3.2 explicitly includes the 7.3M router parameters in the total budget calculation (66.0M / 0.44%), stating 'our reported 0.44% already accounts for the full RouteLoRA parameter set'. However, the Limitations section in Conclusion states 'The router parameters are not counted in the trainable budget', creating a clear contradiction.",
+          "suggestion": "Reconcile the parameter accounting across the text to ensure consistent reporting of whether router weights are included in the parameter count."
+        },
+        {
+          "section": "experiments",
+          "issue": "Lack of reproducibility details and statistical significance testing. The manuscript self-acknowledges that exact dataset compositions, prompt templates, and train/eval splits are omitted, and results reflect only a single training run without confidence intervals or seed variance.",
+          "suggestion": "Provide exact dataset specifications, prompt templates, and evaluation splits in an appendix, and conduct experiments across at least 3 random seeds reporting mean and standard deviation."
+        },
+        {
+          "section": "experiments",
+          "issue": "Incomplete reporting for the Mistral-7B evaluation. Table 2 presents only aggregate average accuracy, omitting the individual per-task breakdowns provided for LLaMA-2-7B in Table 1.",
+          "suggestion": "Expand Table 2 to include full per-task results across all eight benchmark datasets for Mistral-7B."
+        },
+        {
+          "section": "method",
+          "issue": "Incremental methodological novelty. Combining token-level top-k routing with low-rank adapters and standard auxiliary load-balancing losses is a direct synthesis of standard MoE mechanics (Switch Transformer) and LoRA, with limited algorithmic innovation beyond parameter placement.",
+          "suggestion": "Highlight unique technical insights or theoretical contributions that distinguish RouteLoRA from existing token-routed MoE-PEFT hybrids beyond empirical tuning."
+        }
+      ],
+      "scores": {
+        "soundness": 2,
+        "presentation": 3,
+        "contribution": 2,
+        "clarity": 3,
+        "related_work": 3
+      },
+      "overall": 4,
+      "decision": "reject"
+    },
+    {
+      "summary": "This paper proposes RouteLoRA, a parameter-efficient fine-tuning (PEFT) method that combines low-rank adaptation (LoRA) with token-level Mixture-of-Experts (MoE) routing. RouteLoRA places a pool of K=8 low-rank experts (rank r=4) at each attention and SwiGLU MLP projection layer, using a learned linear router with top-2 softmax and an auxiliary load-balancing loss to dynamically route tokens. Evaluated on LLaMA-2-7B and Mistral-7B across eight benchmarks, RouteLoRA achieves 75.6% average accuracy on LLaMA-2-7B, outperforming LoRA and DoRA under matched parameter budgets (~0.44% parameters).",
+      "strengths": [
+        "Well-structured presentation and clear formulation of the token-level low-rank expert routing framework.",
+        "Comprehensive baseline comparison on LLaMA-2-7B against standard PEFT techniques including LoRA, DoRA, AdaLoRA, and Full Fine-Tuning.",
+        "Thorough ablation study evaluating the impact of the number of experts (K), routing top-k parameter, load-balancing loss, and zero-initialization strategy.",
+        "Detailed parameter complexity and FLOP analysis provided for both attention and MLP layers."
+      ],
+      "weaknesses": [
+        {
+          "section": "experiments",
+          "issue": "The paper does not detail the exact composition of the multi-task instruction tuning mixture (datasets, prompt templates, and train/eval splits), raising concerns regarding reproducibility and potential train-test data contamination.",
+          "suggestion": "Clearly describe the precise training dataset mixture, task formatting, and prompt templates, and verify that test benchmark instances are cleanly held out from the training mixture."
+        },
+        {
+          "section": "experiments",
+          "issue": "All evaluation results are reported from a single training run per method without standard deviations or statistical significance tests across multiple random seeds.",
+          "suggestion": "Conduct experiments across at least 3 random seeds for main baselines and report mean performance along with standard errors to confirm statistical significance."
+        },
+        {
+          "section": "conclusion",
+          "issue": "There is a direct contradiction regarding parameter counting: Section 3.2 explicitly includes the router parameters (7.3M) in the 0.44% budget, whereas the Limitations paragraph in Section 5 states 'The router parameters are not counted in the trainable budget'.",
+          "suggestion": "Reconcile Section 5 with Section 3.2 to consistently state whether router parameters are included in the parameter count calculations."
+        },
+        {
+          "section": "experiments",
+          "issue": "The Mistral-7B evaluation (Table 2) only provides overall average accuracy across tasks without reporting per-task performance breakdowns.",
+          "suggestion": "Expand Table 2 to include individual per-benchmark task scores for Mistral-7B, matching the detailed reporting of Table 1."
+        },
+        {
+          "section": "method",
+          "issue": "The methodological novelty is somewhat incremental, as token-level top-k routing and the auxiliary load-balancing loss ($L_{bal} = K \\sum f_i p_i$) are directly imported from standard MoE literature (e.g., Switch Transformer) and applied to standard LoRA matrices.",
+          "suggestion": "Elaborate further on specific technical challenges unique to applying MoE routing at the low-rank PEFT scale compared to full MoE pretraining, and highlight specialized architectural adaptations."
+        }
+      ],
+      "scores": {
+        "soundness": 3,
+        "presentation": 3,
+        "contribution": 3,
+        "clarity": 4,
+        "related_work": 4
+      },
+      "overall": 5,
+      "decision": "reject"
+    }
+  ]
+}

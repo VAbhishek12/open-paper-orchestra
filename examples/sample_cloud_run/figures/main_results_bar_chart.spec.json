@@ -1,0 +1,26 @@
+{
+  "type": "bar",
+  "categories": [
+    "Avg"
+  ],
+  "series": {
+    "Full FT": [
+      73.1
+    ],
+    "LoRA": [
+      71.6
+    ],
+    "DoRA": [
+      74.3
+    ],
+    "AdaLoRA": [
+      72.3
+    ],
+    "RouteLoRA": [
+      75.6
+    ]
+  },
+  "xlabel": "Average accuracy across 8 benchmarks",
+  "ylabel": "Accuracy (%)",
+  "highlight": "RouteLoRA"
+}

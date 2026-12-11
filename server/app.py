@@ -30,6 +30,10 @@ load_dotenv(ROOT / ".env")
 RUNS_DIR = Path(os.environ.get("RUNS_DIR", ROOT / "runs")).resolve()
 RUNS_DIR.mkdir(parents=True, exist_ok=True)
 SAMPLE_DIR = ROOT / "examples" / "sample_run"
+# bundled example runs shown on every server (read-only): run id -> folder
+SAMPLES = {"sample-cloud": ROOT / "examples" / "sample_cloud_run", "sample": SAMPLE_DIR}
+SAMPLE_LABELS = {"sample-cloud": "sample · free cloud models", "sample": "sample · local 7B"}
+SHORT_LABELS = {"sample-cloud": "cloud sample", "sample": "local 7B sample"}  # chart labels
 EVAL_DIR = ROOT / "eval" / "results"
 MAX_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS", "1"))
 APPROVAL_TIMEOUT = int(os.environ.get("APPROVAL_TIMEOUT_SEC", "1800"))
@@ -165,16 +169,28 @@ def health():
             "max_concurrent_jobs": MAX_JOBS}
 
 
+_REACH: dict[str, tuple[float, bool]] = {}  # local server -> (checked at, reachable), cached 30 s
+
+
+def _reachable(base: str) -> bool:
+    hit = _REACH.get(base)
+    if hit and time.time() - hit[0] < 30:
+        return hit[1]
+    try:
+        ok = requests.get(base.rsplit("/v1", 1)[0].replace("//localhost", "//127.0.0.1"), timeout=0.5).ok
+    except requests.RequestException:
+        ok = False
+    _REACH[base] = (time.time(), ok)
+    return ok
+
+
 @app.get("/api/providers")
 def providers():
     out = []
     for name, (base, env) in PROVIDERS.items():
         item = {"name": name, "key_env": env, "server_key": bool(env and os.environ.get(env))}
         if env is None:
-            try:
-                item["reachable"] = requests.get(base.rsplit("/v1", 1)[0], timeout=1).ok
-            except requests.RequestException:
-                item["reachable"] = False
+            item["reachable"] = _reachable(base)
         out.append(item)
     profiles = {p: json.loads(f.read_text(encoding="utf-8"))["models"] for p, f in PROFILES.items()}
     return {"providers": out, "profiles": profiles, "roles": ROLES}
@@ -268,8 +284,8 @@ async def events(jid: str, since: int = 0):
 
 # ------------------------------------------------------------------- runs
 def _run_dir(rid: str) -> Path:
-    if rid == "sample":
-        return SAMPLE_DIR
+    if rid in SAMPLES:
+        return SAMPLES[rid]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", rid):
         raise HTTPException(400, "bad run id")
     d = RUNS_DIR / rid
@@ -291,14 +307,13 @@ def _run_card(rid: str, d: Path) -> dict:
             "citations": (q.get("citations") or {}).get("in_bibliography"),
             "minutes": q.get("minutes") or (round(t["wall_seconds"] / 60, 1) if t.get("wall_seconds") else None),
             "tokens": (t.get("prompt_tokens", 0) + t.get("completion_tokens", 0)) if t else None,
-            "sample": rid == "sample"}
+            "sample": rid in SAMPLES, "sample_label": SAMPLE_LABELS.get(rid)}
 
 
 @app.get("/api/runs")
 def list_runs():
     cards = []
-    if SAMPLE_DIR.exists():
-        cards.append(_run_card("sample", SAMPLE_DIR))
+    cards += [_run_card(rid, d) for rid, d in SAMPLES.items() if d.exists()]
     for d in sorted(RUNS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
         # finished papers and live jobs; aborted partial runs are hidden
         if d.is_dir() and ((d / "paper_final.tex").exists() or d.name in JOBS):
@@ -333,13 +348,13 @@ def run_file(rid: str, path: str):
 def overview():
     """Aggregate metrics over every run plus the latest offline evaluation."""
     runs = []
-    dirs = ([("sample", SAMPLE_DIR)] if SAMPLE_DIR.exists() else []) + \
+    dirs = [(rid, d) for rid, d in SAMPLES.items() if d.exists()] + \
         [(d.name, d) for d in RUNS_DIR.iterdir() if d.is_dir() and (d / "paper_final.tex").exists()]
     for rid, d in dirs:
         m = run_metrics(d)
         q, t = m.get("quality") or {}, m.get("telemetry") or {}
         c, r, doc = q.get("citations") or {}, q.get("review") or {}, q.get("document") or {}
-        runs.append({"id": rid, "title": q.get("title"), "score_initial": r.get("initial"),
+        runs.append({"id": rid, "title": q.get("title"), "label": SHORT_LABELS.get(rid), "score_initial": r.get("initial"),
                      "score_final": r.get("final"), "gain": r.get("gain"),
                      "citations": c.get("in_bibliography"), "cited": c.get("cited_in_paper"),
                      "coverage": c.get("citation_coverage"), "precision": c.get("citation_precision"),

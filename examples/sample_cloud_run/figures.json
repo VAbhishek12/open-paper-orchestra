@@ -1,0 +1,30 @@
+[
+  {
+    "id": "method_overview_diagram",
+    "file": "method_overview_diagram.png",
+    "section": "method",
+    "caption": "RouteLoRA architecture: a frozen base model is augmented with K low-rank experts per attention and MLP projection. A token-level linear router with top-2 softmax selects experts per token; their weighted outputs are summed into the residual stream. The framework jointly optimizes task loss and load-balance loss for efficient expert utilization.",
+    "description": "Illustration of RouteLoRA architecture: frozen base model with a pool of K low-rank experts attached to each attention and MLP projection; token-level router (linear layer + top-k softmax) selects experts per token; weighted sum of expert outputs added to residual stream."
+  },
+  {
+    "id": "main_results_bar_chart",
+    "file": "main_results_bar_chart.png",
+    "section": "experiments",
+    "caption": "Average accuracy across eight benchmarks for LLaMA-2-7B using full fine-tuning (73.1\\%), LoRA (71.6\\%), DoRA (74.3\\%), AdaLoRA (72.3\\%), and RouteLoRA (75.6\\%). RouteLoRA achieves the highest accuracy, surpassing full fine-tuning by 2.5 percentage points and other parameter-efficient methods by up to 4.0 points.",
+    "description": "Bar chart comparing average accuracy on 8 benchmarks for LLaMA-2-7B: Full FT (73.1), LoRA (71.6), DoRA (74.3), AdaLoRA (72.3), RouteLoRA (75.6)."
+  },
+  {
+    "id": "experts_ablation_line_plot",
+    "file": "experts_ablation_line_plot.png",
+    "section": "experiments",
+    "caption": "Average accuracy of RouteLoRA improves as the number of experts K increases, reaching a peak of 75.6\\% at K=8 before slightly decreasing to 75.4\\% at K=16.",
+    "description": "Line plot showing average accuracy vs. number of experts K: K=2 (73.0), K=4 (74.6), K=8 (75.6), K=16 (75.4)."
+  },
+  {
+    "id": "ablation_bar_chart",
+    "file": "ablation_bar_chart.png",
+    "section": "experiments",
+    "caption": "Grouped bar chart comparing ablation variants on average accuracy: without load-balancing loss (73.9\\%), top-1 routing (74.8\\%), random-init B (74.1\\%), and full RouteLoRA (75.6\\%). RouteLoRA achieves the highest accuracy, demonstrating the effectiveness of the proposed load-balancing loss and routing strategy.",
+    "description": "Grouped bar chart for ablation variants: without load-balancing loss (73.9), top-1 routing (74.8), random-init B (74.1), and full RouteLoRA (75.6)."
+  }
+]

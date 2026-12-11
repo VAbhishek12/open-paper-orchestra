@@ -9,7 +9,7 @@
     if (parent) parent.appendChild(e);
     return e;
   };
-  const fmt = (v, d = 0) => (v == null || isNaN(v) ? "â€“" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d }));
+  const fmt = (v, d = 0) => (v == null || isNaN(v) ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d }));
 
   function showTip(evt, html) {
     const t = tip();
@@ -37,6 +37,14 @@
     for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
     return 10 * p;
   }
+  // how many steps to split 0..max into so every tick is a round number (50 -> 5 steps of 10, 20 -> 4 of 5)
+  function ticksFor(max) {
+    for (const n of [5, 4, 6, 3]) {
+      const step = max / n, p = Math.pow(10, Math.floor(Math.log10(step)));
+      if ([1, 2, 2.5, 5, 10].some(m => Math.abs(step - m * p) < 1e-9 * max)) return n;
+    }
+    return 4;
+  }
 
   /* Horizontal bars, one series. data: [{label, value, tip?}] */
   function hbar(container, data, opts = {}) {
@@ -47,10 +55,11 @@
     const max = opts.max || niceMax(Math.max(...data.map(d => d.value || 0)));
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": opts.title || "bar chart" });
     const sx = v => ((W - left - right) * (v || 0)) / max;
-    for (let i = 0; i <= 4; i++) {
-      const x = left + ((W - left - right) * i) / 4;
+    const nt = opts.ticks || ticksFor(max);
+    for (let i = 0; i <= nt; i++) {
+      const x = left + ((W - left - right) * i) / nt;
       el("line", { x1: x, x2: x, y1: 0, y2: H - 20, class: i ? "gridline" : "baseline" }, svg);
-      el("text", { x, y: H - 6, "text-anchor": "middle" }, svg).textContent = fmt((max * i) / 4, opts.decimals || 0);
+      el("text", { x, y: H - 6, "text-anchor": "middle" }, svg).textContent = fmt((max * i) / nt, opts.decimals || 0);
     }
     data.forEach((d, i) => {
       const y = i * (rowH + gap);
@@ -80,10 +89,11 @@
     const max = opts.max || niceMax(Math.max(...series.flatMap(s => s.values)));
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": opts.title || "grouped bar chart" });
     const ih = H - bottom - top, iw = W - left - 8;
-    for (let i = 0; i <= 4; i++) {
-      const y = top + ih - (ih * i) / 4;
+    const nt = opts.ticks || ticksFor(max);
+    for (let i = 0; i <= nt; i++) {
+      const y = top + ih - (ih * i) / nt;
       el("line", { x1: left, x2: W - 8, y1: y, y2: y, class: i ? "gridline" : "baseline" }, svg);
-      el("text", { x: left - 6, y: y + 4, "text-anchor": "end" }, svg).textContent = fmt((max * i) / 4, opts.decimals || 0);
+      el("text", { x: left - 6, y: y + 4, "text-anchor": "end" }, svg).textContent = fmt((max * i) / nt, opts.decimals || 0);
     }
     const gw = iw / categories.length, pad = gw * 0.22, bw = (gw - 2 * pad - 2 * (series.length - 1)) / series.length;
     categories.forEach((c, ci) => {
@@ -112,8 +122,9 @@
     const ih = H - bottom - top, iw = W - left - right;
     const sx = i => left + (points.length === 1 ? iw / 2 : (iw * i) / (points.length - 1));
     const sy = v => top + ih - (ih * (v - min)) / (max - min);
-    for (let i = 0; i <= 4; i++) {
-      const v = min + ((max - min) * i) / 4, y = sy(v);
+    const nt = opts.ticks || ticksFor(max - min);
+    for (let i = 0; i <= nt; i++) {
+      const v = min + ((max - min) * i) / nt, y = sy(v);
       el("line", { x1: left, x2: W - right, y1: y, y2: y, class: i ? "gridline" : "baseline" }, svg);
       el("text", { x: left - 6, y: y + 4, "text-anchor": "end" }, svg).textContent = fmt(v, opts.decimals || 0);
     }

@@ -15,13 +15,13 @@ async function api(path, opts = {}) {
 }
 
 /* ------------------------------------------------------------------ router */
-const routes = { new: viewNew, runs: viewRuns, run: viewRun, job: viewJob, metrics: viewMetrics, about: viewAbout };
+const routes = { new: viewNew, runs: viewRuns, run: viewRun, job: viewJob, metrics: viewMetrics, models: viewModels, about: viewAbout };
 function route() {
   if (activeStream) { activeStream.close(); activeStream = null; }
   if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
-  const [name, arg] = (location.hash.replace(/^#\//, "") || "runs").split("/");
+  const [name, arg, sub] = (location.hash.replace(/^#\//, "") || "runs").split("/");
   document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("active", a.dataset.nav === name || (name === "run" && a.dataset.nav === "runs")));
-  (routes[name] || viewRuns)(arg ? decodeURIComponent(arg) : undefined);
+  (routes[name] || viewRuns)(arg ? decodeURIComponent(arg) : undefined, sub);
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
@@ -245,10 +245,10 @@ async function showApproval(jid) {
 
 /* ------------------------------------------------------------------ runs */
 async function viewRuns() {
-  view().innerHTML = `<h1>Runs</h1><p class="lead">Every paper the agents have written. The sample run was made with a local 7B model (qwen2.5:7b on Ollama).</p><div class="card" id="tbl">Loading…</div>`;
+  view().innerHTML = `<h1>Runs</h1><p class="lead">Every paper the agents have written. The two sample runs use the same demo idea: one on a local 7B model (Ollama), one on the free cloud models.</p><div class="card" id="tbl">Loading…</div>`;
   const runs = await api("/api/runs");
   $("#tbl").innerHTML = runs.length ? `<table><thead><tr><th>Title</th><th>Status</th><th>Created</th><th class="num">Score</th><th class="num">Citations</th><th class="num">Minutes</th><th class="num">Tokens</th></tr></thead><tbody>
-    ${runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.title)}</b>${r.sample ? ' <span class="pill">sample</span>' : ""}</td><td>${pill(r.status)}</td><td class="muted">${esc(r.created)}</td>
+    ${runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.title)}</b>${r.sample ? ` <span class="pill">${esc(r.sample_label || "sample")}</span>` : ""}</td><td>${pill(r.status)}</td><td class="muted">${esc(r.created)}</td>
     <td class="num">${r.score != null ? fmt(r.score, 1) + "/10" : "–"}</td><td class="num">${fmt(r.citations)}</td><td class="num">${fmt(r.minutes, 1)}</td><td class="num">${r.tokens ? fmt(r.tokens) : "–"}</td></tr>`).join("")}
   </tbody></table>` : `<p>No runs yet. <a href="#/new">Write your first paper</a>.</p>`;
   $("#tbl").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => {
@@ -257,7 +257,7 @@ async function viewRuns() {
   });
 }
 
-async function viewRun(rid) {
+async function viewRun(rid, tab) {
   view().innerHTML = "<p>Loading…</p>";
   let data;
   try { data = await api("/api/runs/" + encodeURIComponent(rid)); } catch (e) { view().innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
@@ -267,7 +267,7 @@ async function viewRun(rid) {
   const pdf = files.includes("paper_final.pdf") ? "paper_final.pdf" : files.filter(f => /^paper_v\d+\.pdf$/.test(f)).pop();
   view().innerHTML = `
   <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>${esc(card.title)}</h1>
-    <p class="lead" style="margin:0">${pill(card.status)} · ${esc(card.created)} ${metrics.config ? "· models: " + esc(Object.values(metrics.config.models || {})[0]?.[0] || "") : ""}</p></div>
+    <p class="lead" style="margin:0">${pill(card.status)} · ${esc(card.created)} ${usedModels(metrics).length ? "· models: " + esc(usedModels(metrics).join(", ")) : ""}</p></div>
     ${pdf ? `<a href="${fileUrl(pdf)}" target="_blank"><button class="primary">Download PDF</button></a>` : ""}</div>
   <div class="grid g4" style="margin-top:18px">
     <div class="card tile"><div class="label">Reviewer score (final)</div><div class="value">${r.final != null ? fmt(r.final, 1) : "–"}<span class="muted" style="font-size:14px"> / 10</span></div><div class="note">${(r.history || []).map(s => fmt(s, 1)).join(" → ")} over ${r.iterations ?? 0} refinement round(s)</div></div>
@@ -282,8 +282,8 @@ async function viewRun(rid) {
     Paper: () => pdf ? `<iframe class="pdf" src="${fileUrl(pdf)}" title="paper PDF"></iframe>` : `<p class="muted">No PDF was produced for this run.</p>`,
     Metrics: () => `
       <div class="grid g2">
-        <div class="card"><h2>Reviewer scores by axis</h2><div class="sub">1–5 per axis, first draft vs last revision (a revision that does not score better is not kept)</div><div class="chart" id="c_axes"></div></div>
-        <div class="card"><h2>Overall score per version</h2><div class="sub">accept a revision only if the score does not drop</div><div class="chart" id="c_hist"></div></div>
+        <div class="card"><h2>Reviewer scores by axis</h2><div class="sub">1–5 per axis, first draft vs the version kept as the final paper</div><div class="chart" id="c_axes"></div></div>
+        <div class="card"><h2>Overall score per version</h2><div class="sub">a revision is kept only if the score does not drop; a lower one is rejected and the loop stops</div><div class="chart" id="c_hist"></div></div>
         <div class="card"><h2>Citation funnel</h2><div class="sub">search results → verified → bibliography → cited</div><div class="chart" id="c_fun"></div></div>
         ${q.rag?.enabled ? `<div class="card"><h2>Retrieval (RAG)</h2><div class="sub">passages from cited papers given to the writer</div><table><tbody>
           <tr><td>Search mode</td><td class="num">${esc(q.rag.mode === "hybrid" ? "BM25 + embeddings" : "BM25 keywords")}</td></tr>
@@ -291,6 +291,9 @@ async function viewRun(rid) {
           <tr><td>Chunks in the index</td><td class="num">${fmt(q.rag.chunks)}</td></tr>
           <tr><td>Retrieval queries</td><td class="num">${fmt(q.rag.queries)}</td></tr>
           <tr><td>Different papers retrieved</td><td class="num">${fmt(q.rag.papers_retrieved)}</td></tr>
+        </tbody></table></div>` : ""}
+        ${t.per_agent && !t.partial ? `<div class="card"><h2>Models used</h2><div class="sub">the model in each agent's chain that answered${t.fallbacks ? `; ${fmt(t.fallbacks)} call(s) fell back to a later model` : ""}</div><table><thead><tr><th>Agent</th><th>Model</th><th class="num">Calls</th><th class="num">Failed</th><th class="num">Mean s</th></tr></thead><tbody>
+          ${Object.entries(t.per_agent).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="font-size:12px">${esc((v.models || []).join(", ") || "–")}</td><td class="num">${fmt(v.calls)}</td><td class="num">${fmt(v.failed)}</td><td class="num">${fmt(v.latency_mean, 1)}</td></tr>`).join("")}
         </tbody></table></div>` : ""}
         <div class="card"><h2>LLM calls by agent</h2><div class="sub">${t.partial ? "older run: only call counts were recorded" : "all calls, including retries"}</div><div class="chart" id="c_calls"></div></div>
         ${t.per_agent && !t.partial ? `
@@ -316,11 +319,12 @@ async function viewRun(rid) {
     if (name !== "Metrics") return;
     const versions = r.versions || [];
     if (versions.length) {
-      const first = versions[0], last = versions[versions.length - 1];
+      const first = versions[0];
+      const kept = versions.find(v => v.version === r.kept_version) || versions[versions.length - 1];
       const axes = Object.keys(first.scores || {});
       const series = [{ name: "first draft (" + first.version + ")", values: axes.map(a => first.scores[a]) }];
-      if (versions.length > 1) series.push({ name: "last revision (" + last.version + ")", values: axes.map(a => last.scores[a]) });
-      Charts.grouped($("#c_axes"), axes.map(a => a.replace("_", " ")), series, { max: 5, decimals: 1 });
+      if (kept !== first) series.push({ name: "final paper (" + kept.version + ")", values: axes.map(a => kept.scores[a]) });
+      Charts.grouped($("#c_axes"), axes.map(a => a.replace("_", " ")), series, { max: 5, ticks: 5, decimals: 1 });
       Charts.line($("#c_hist"), (r.history || []).map((v, i) => ({ label: "v" + i, value: v })), { max: 10, decimals: 1 });
     } else { $("#c_axes").innerHTML = $("#c_hist").innerHTML = "<p class='muted'>No reviews yet.</p>"; }
     const stages = [["search results", c.candidates_found], ["verified (deduped)", c.verified_candidates], ["in bibliography", c.in_bibliography], ["cited in the paper", c.cited_in_paper]].filter(s => s[1] != null);
@@ -339,7 +343,10 @@ async function viewRun(rid) {
     $("#tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.target));
     draw(e.target.dataset.t);
   };
-  draw("Paper");
+  // #/run/<id>/metrics opens a tab directly (handy for sharing a link)
+  const start = ["Paper", "Metrics", "Figures", "Citations", "Outline", "Files"].find(n => n.toLowerCase() === (tab || "").toLowerCase()) || "Paper";
+  $("#tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === start));
+  draw(start);
 }
 
 /* ------------------------------------------------------------------ metrics */
@@ -351,7 +358,7 @@ async function viewMetrics() {
   $("#m").innerHTML = `
   <div class="grid g4">
     <div class="card tile"><div class="label">Finished runs</div><div class="value">${fmt(o.count)}</div></div>
-    <div class="card tile"><div class="label">Mean reviewer score</div><div class="value">${a.score_final != null ? fmt(a.score_final, 1) : "–"}<span class="muted" style="font-size:14px"> / 10</span></div><div class="note">mean gain from refinement ${a.gain != null ? (a.gain >= 0 ? "+" : "") + fmt(a.gain, 2) : "–"}</div></div>
+    <div class="card tile"><div class="label">Mean reviewer score</div><div class="value">${a.score_final != null ? fmt(a.score_final, 1) : "–"}<span class="muted" style="font-size:14px"> / 10</span></div><div class="note">mean gain from refinement ${a.gain != null ? (a.gain >= 0 ? "+" : "") + fmt(a.gain, 2) : "–"}; only compare runs judged by the same reviewer model</div></div>
     <div class="card tile"><div class="label">Citation precision</div><div class="value">${a.precision != null ? fmt(a.precision * 100) + "%" : "–"}</div><div class="note">share of model-written citation keys that were real</div></div>
     <div class="card tile"><div class="label">PDF compile rate</div><div class="value">${o.compile_rate != null ? fmt(o.compile_rate * 100) + "%" : "–"}</div><div class="note">after automatic LaTeX repair</div></div>
   </div>
@@ -360,15 +367,53 @@ async function viewMetrics() {
     <div class="card"><h2>Verified citations by run</h2><div class="chart" id="c_cit"></div></div>
   </div>
   <div class="card" style="margin-top:16px"><h2>All runs</h2><table><thead><tr><th>Run</th><th class="num">Score v0 → final</th><th class="num">Citations (cited)</th><th class="num">Precision</th><th class="num">Pages</th><th class="num">Minutes</th><th class="num">LLM calls</th><th>Models</th></tr></thead><tbody>
-    ${o.runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.title || r.id)}</td><td class="num">${fmt(r.score_initial, 1)} → ${fmt(r.score_final, 1)}</td><td class="num">${fmt(r.citations)} (${fmt(r.cited)})</td><td class="num">${r.precision != null ? fmt(r.precision * 100) + "%" : "–"}</td><td class="num">${fmt(r.pages)}</td><td class="num">${fmt(r.minutes, 1)}</td><td class="num">${fmt(r.llm_calls)}</td><td class="muted" style="font-size:12px">${esc((r.models || []).join(", ") || "–")}</td></tr>`).join("")}
+    ${o.runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.title || r.id)}${r.label ? ` <span class="pill">${esc(r.label)}</span>` : ""}</td><td class="num">${fmt(r.score_initial, 1)} → ${fmt(r.score_final, 1)}</td><td class="num">${fmt(r.citations)} (${fmt(r.cited)})</td><td class="num">${r.precision != null ? fmt(r.precision * 100) + "%" : "–"}</td><td class="num">${fmt(r.pages)}</td><td class="num">${fmt(r.minutes, 1)}</td><td class="num">${fmt(r.llm_calls)}</td><td class="muted" style="font-size:12px">${esc((r.models || []).join(", ") || "–")}</td></tr>`).join("")}
   </tbody></table></div>
   ${ev ? `<div class="card" style="margin-top:16px"><h2>Offline evaluation · ${esc(ev.created || "")}</h2><div class="sub">${esc(ev.description || "")}</div>
     <table><thead><tr>${ev.columns.map(c => `<th class="${c.num ? "num" : ""}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
     ${ev.rows.map(row => `<tr>${ev.columns.map(c => `<td class="${c.num ? "num" : ""}">${esc(row[c.key] ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` :
     `<p class="notice" style="margin-top:16px">No offline evaluation yet. Run <code>python -m eval.run_eval</code> to benchmark models and fill this table.</p>`}`;
-  Charts.hbar($("#c_runs"), o.runs.map(r => ({ label: (r.title || r.id).slice(0, 18), value: r.score_final, tip: `${esc(r.title)}: <b>${fmt(r.score_final, 1)}</b>/10` })), { max: 10, decimals: 1, left: 140 });
-  Charts.hbar($("#c_cit"), o.runs.map(r => ({ label: (r.title || r.id).slice(0, 18), value: r.citations, tip: `${esc(r.title)}: <b>${fmt(r.citations)}</b> verified, ${fmt(r.cited)} cited` })), { left: 140 });
+  Charts.hbar($("#c_runs"), o.runs.map(r => ({ label: (r.label || r.title || r.id).slice(0, 18), value: r.score_final, tip: `${esc(r.title)}: <b>${fmt(r.score_final, 1)}</b>/10` })), { max: 10, decimals: 1, left: 140 });
+  Charts.hbar($("#c_cit"), o.runs.map(r => ({ label: (r.label || r.title || r.id).slice(0, 18), value: r.citations, tip: `${esc(r.title)}: <b>${fmt(r.citations)}</b> verified, ${fmt(r.cited)} cited` })), { left: 140 });
   $("#m").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => location.hash = "#/run/" + encodeURIComponent(tr.dataset.id));
+}
+
+
+/* models that answered at least one call in a run (falls back to the configured first choice) */
+function usedModels(metrics) {
+  const pa = metrics.telemetry?.per_agent || {};
+  const used = [...new Set(Object.values(pa).flatMap(v => v.models || []))];
+  if (used.length) return used;
+  const first = Object.values(metrics.config?.models || {})[0]?.[0];
+  return first ? [first] : [];
+}
+
+/* ------------------------------------------------------------------ models */
+const PROVIDER_INFO = {
+  nvidia: ["NVIDIA NIM", "https://build.nvidia.com"], gemini: ["Google AI Studio", "https://aistudio.google.com/apikey"],
+  openrouter: ["OpenRouter", "https://openrouter.ai/keys"], groq: ["Groq", "https://console.groq.com/keys"],
+  cerebras: ["Cerebras", "https://cloud.cerebras.ai"], mistral: ["Mistral", "https://console.mistral.ai"],
+  ollama: ["Ollama (local)", "https://ollama.com"], lmstudio: ["LM Studio (local)", "https://lmstudio.ai"],
+};
+async function viewModels() {
+  view().innerHTML = `<h1>Models</h1><p class="lead">Every agent has a chain of models. The first one that answers is used; if it fails or hits a rate limit, the next one takes over.</p><div id="mm">Loading…</div>`;
+  const [prov, o] = await Promise.all([api("/api/providers"), api("/api/metrics/overview").catch(() => ({ runs: [] }))]);
+  const ready = new Set(prov.providers.filter(p => p.server_key || p.reachable).map(p => p.name));
+  const seen = new Set((o.runs || []).flatMap(r => r.models || []));
+  const chip = spec => {
+    const name = spec.split(":")[0];
+    const cls = ready.has(name) ? "on" : "off";
+    return `<span class="chip ${cls}" title="${ready.has(name) ? "server has a key for " + name : "no server key for " + name + " (a user can still paste one)"}">${esc(spec)}${seen.has(spec) ? ' <b title="answered in a saved run">✓</b>' : ""}</span>`;
+  };
+  const profileCard = (label, chains) => `<div class="card"><h2>${esc(label)}</h2><table><thead><tr><th>Agent</th><th>Chain (tried left to right)</th></tr></thead><tbody>
+    ${Object.entries(chains).map(([role, chain]) => `<tr><td>${esc(role)}</td><td>${chain.map(chip).join(" → ")}</td></tr>`).join("")}</tbody></table></div>`;
+  $("#mm").innerHTML = `
+  <div class="card"><h2>Providers</h2><div class="sub">keys set on this server (values are never shown). Users can also paste their own key for one job on the New paper page.</div>
+    <table><thead><tr><th>Provider</th><th>Key variable</th><th>Status</th></tr></thead><tbody>
+    ${prov.providers.map(p => { const [n, url] = PROVIDER_INFO[p.name] || [p.name, ""]; return `<tr><td>${url ? `<a href="${url}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)}</td><td><code>${esc(p.key_env || "none")}</code></td><td>${p.key_env ? (p.server_key ? pill("done").replace("done</span>", "key set</span>") : '<span class="muted">no key</span>') : (p.reachable ? pill("done").replace("done</span>", "reachable</span>") : '<span class="muted">not reachable</span>')}</td></tr>`; }).join("")}
+    </tbody></table></div>
+  <div class="grid" style="margin-top:16px">${Object.entries(prov.profiles).map(([k, v]) => profileCard(k === "cloud" ? "Free cloud profile (config.json)" : k === "local" ? "Local profile (config.local.json)" : k, v)).join("")}</div>
+  <p class="notice" style="margin-top:16px">Green: the server has a key for that provider. ✓: the model answered in at least one saved run. Free model lists change often; run <code>python docs/check_models.py</code> to test every name before a demo.</p>`;
 }
 
 /* ------------------------------------------------------------------ about */
@@ -383,6 +428,7 @@ async function viewAbout() {
         <li><b>Outline</b>: turns your idea and log into a title, a figure plan, a literature search plan and a section plan.</li>
         <li><b>Plotting</b>: the model writes a JSON figure spec; built-in matplotlib renderers draw it; a vision model critiques it.</li>
         <li><b>Literature</b>: searches Semantic Scholar, OpenAlex and arXiv; keeps only papers whose title, abstract and date verify; writes BibTeX, the introduction and related work.</li>
+        <li><b>Retrieval (RAG)</b>: downloads the full text of the top cited arXiv papers, splits it into chunks and indexes it (BM25, plus embeddings when a key is set). Writers and the refiner get the best passages, so claims about other work come from the papers themselves.</li>
         <li><b>Section writing</b>: method, experiments (tables from your log), conclusion and abstract, then compiles LaTeX and repairs errors.</li>
         <li><b>Content refinement</b>: a simulated reviewer scores five axes; weak sections are revised; a revision is kept only if the score does not drop.</li>
       </ol>
@@ -390,6 +436,7 @@ async function viewAbout() {
       <ul>
         <li>Citation keys the model invents are removed before compiling.</li>
         <li>Numbers must come from your experimental log.</li>
+        <li>Retrieved passages are marked as untrusted text, so instructions hidden in a paper are not followed.</li>
         <li>Each agent has a fallback chain of free models for rate limits.</li>
         <li>Optional human approval of the outline (LangGraph interrupt).</li>
       </ul>

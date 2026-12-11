@@ -1,0 +1,183 @@
+{
+  "title": "RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning",
+  "visualization_plan": [
+    {
+      "id": "method_overview_diagram",
+      "kind": "diagram",
+      "description": "Illustration of RouteLoRA architecture: frozen base model with a pool of K low-rank experts attached to each attention and MLP projection; token-level router (linear layer + top-k softmax) selects experts per token; weighted sum of expert outputs added to residual stream.",
+      "data": "",
+      "aspect_ratio": "16:9",
+      "section": "method"
+    },
+    {
+      "id": "main_results_bar_chart",
+      "kind": "plot",
+      "description": "Bar chart comparing average accuracy on 8 benchmarks for LLaMA-2-7B: Full FT (73.1), LoRA (71.6), DoRA (74.3), AdaLoRA (72.3), RouteLoRA (75.6).",
+      "data": "Full FT:73.1, LoRA:71.6, DoRA:74.3, AdaLoRA:72.3, RouteLoRA:75.6",
+      "aspect_ratio": "16:9",
+      "section": "experiments"
+    },
+    {
+      "id": "experts_ablation_line_plot",
+      "kind": "plot",
+      "description": "Line plot showing average accuracy vs. number of experts K: K=2 (73.0), K=4 (74.6), K=8 (75.6), K=16 (75.4).",
+      "data": "K=2:73.0, K=4:74.6, K=8:75.6, K=16:75.4",
+      "aspect_ratio": "16:9",
+      "section": "experiments"
+    },
+    {
+      "id": "ablation_bar_chart",
+      "kind": "plot",
+      "description": "Grouped bar chart for ablation variants: without load-balancing loss (73.9), top-1 routing (74.8), random-init B (74.1), and full RouteLoRA (75.6).",
+      "data": "No load-balancing:73.9, Top-1 routing:74.8, Random-init B:74.1, RouteLoRA:75.6",
+      "aspect_ratio": "16:9",
+      "section": "experiments"
+    }
+  ],
+  "literature_plan": {
+    "macro_queries": [
+      "parameter-efficient fine-tuning",
+      "mixture of experts for language models",
+      "low-rank adaptation",
+      "multi-task instruction tuning",
+      "routing mechanisms in neural networks"
+    ],
+    "micro_clusters": [
+      {
+        "name": "LoRA and variants",
+        "queries": [
+          "LoRA low-rank adaptation",
+          "DoRA weight-decomposed low-rank adaptation",
+          "AdaLoRA adaptive budget allocation"
+        ]
+      },
+      {
+        "name": "Mixture of Experts in LLMs",
+        "queries": [
+          "GShard conditional computation",
+          "Switch Transformers sparse routing",
+          "Expert Choice routing mixture of experts"
+        ]
+      },
+      {
+        "name": "Token-level routing and load balancing",
+        "queries": [
+          "token-level routing in mixture of experts",
+          "load balancing loss for mixture of experts",
+          "top-k routing transformers"
+        ]
+      },
+      {
+        "name": "Multi-task learning with adapters",
+        "queries": [
+          "multi-task instruction tuning",
+          "adapter fusion for multi-task learning",
+          "parameter-efficient multi-task fine-tuning"
+        ]
+      },
+      {
+        "name": "Efficient fine-tuning benchmarks",
+        "queries": [
+          "LLaMA 2 benchmark results",
+          "Mistral 7B evaluation",
+          "GSM8K arithmetic reasoning benchmark"
+        ]
+      }
+    ],
+    "seed_papers": [
+      "LoRA: Low-Rank Adaptation of Large Language Models",
+      "DoRA: Weight-Decomposed Low-Rank Adaptation",
+      "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning",
+      "GShard: Scaling Giant Models with Conditional Computation",
+      "Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity",
+      "Mixture-of-Experts with Expert Choice Routing",
+      "LLaMA: Open and Efficient Foundation Language Models",
+      "Mistral 7B",
+      "FLAN: Finetuned Language Models Are Zero-Shot Learners",
+      "SuperGLUE: A Stickier Benchmark for General-Purpose Language Understanding Systems",
+      "GSM8K: Challenging Multi-Step Mathematical Reasoning",
+      "Prefix-Tuning: Optimizing Continuous Prompts for Generation",
+      "Prompt Tuning for Large Language Models",
+      "BitFit: Simple Parameter-Efficient Fine-Tuning for Transformer Models",
+      "AdapterFusion: Non-Destructive Task Composition for Transfer Learning"
+    ]
+  },
+  "sections": {
+    "introduction": {
+      "bullets": [
+        "Parameter-efficient fine-tuning (PEFT) methods like LoRA attach a single low-rank adapter per layer, limiting capacity for heterogeneous multi-task settings.",
+        "Training separate adapters per task multiplies storage and prevents cross-task transfer.",
+        "We propose RouteLoRA: a token-routed mixture of low-rank experts that adds <0.5% trainable parameters.",
+        "A lightweight router selects top-2 experts per token; a load-balancing loss ensures expert utilization; zero-initialization of B matrices stabilizes training without warm-up.",
+        "On LLaMA-2-7B and Mistral-7B, RouteLoRA outperforms LoRA, DoRA, and AdaLoRA at equal parameter budget (0.44% trainable params), achieving 75.6% average accuracy on 8 benchmarks vs. 74.3% for DoRA.",
+        "Experts show task specialization (e.g., experts 3 and 6 handle 64% of GSM8K tokens)."
+      ],
+      "citation_hints": [
+        "PEFT surveys and foundational LoRA/DoRA/AdaLoRA papers",
+        "Mixture-of-experts literature (GShard, Switch Transformers)",
+        "Multi-task instruction tuning works (FLAN, T0)",
+        "Load balancing in MoE routing"
+      ]
+    },
+    "related_work": {
+      "bullets": [
+        "Parameter-efficient fine-tuning: LoRA, DoRA, AdaLoRA, Prefix-Tuning, Prompt Tuning, BitFit, AdapterFusion.",
+        "Mixture of Experts for scaling LLMs: GShard, Switch Transformers, Expert Choice Routing.",
+        "Token-level routing and load balancing: top-k routing, auxiliary losses for balanced expert utilization.",
+        "Multi-task and instruction tuning: FLAN, T0, SuperGLUE benchmark, GSM8K.",
+        "Efficient fine-tuning on LLaMA and Mistral families."
+      ],
+      "citation_hints": [
+        "All seed papers listed in literature_plan",
+        "Recent PEFT and MoE survey papers",
+        "Benchmark papers for BoolQ, PIQA, HellaSwag, WinoGrande, ARC, OBQA, GSM8K"
+      ]
+    },
+    "method": {
+      "bullets": [
+        "Architecture: For each attention and MLP projection in the frozen base model, attach a pool of K low-rank experts (rank r). Each expert consists of matrices A (Gaussian init) and B (zero init).",
+        "Token-level router: a linear layer on the hidden state produces logits; top-2 softmax yields routing weights g_i(h).",
+        "Forward pass: h' = W h + sum_{i in TopK(g(h))} g_i(h) B_i A_i h.",
+        "Load-balancing auxiliary loss: L_bal = K * sum_i f_i p_i, where f_i is fraction of tokens routed to expert i, p_i is mean router probability for expert i.",
+        "Training objective: standard cross-entropy + lambda * L_bal (lambda=1).",
+        "Initialization: A ~ N(0, sigma^2), B = 0, so initial output matches frozen base model.",
+        "Complexity: adds K * 2 * d * r parameters per adapted projection; with K=8, r=4, total trainable params ~0.44%."
+      ],
+      "citation_hints": [
+        "LoRA initialization scheme",
+        "Top-k routing and load balancing losses from MoE literature",
+        "Weight-decomposed low-rank adaptation (DoRA) for comparison"
+      ]
+    },
+    "experiments": {
+      "bullets": [
+        "Setup: LLaMA-2-7B and Mistral-7B frozen; multi-task mixture of 8 tasks (commonsense, arithmetic, code, summarization); baselines: full FT, LoRA (r=16), DoRA (r=16), AdaLoRA; RouteLoRA: K=8, r=4, top-2; trainable params: LoRA 0.41%, DoRA 0.43%, RouteLoRA 0.44%; optimizer AdamW, lr 2e-4, 3 epochs, batch 16, 8xA100.",
+        "Main results (LLaMA-2-7B average accuracy): Full FT 73.1, LoRA 71.6, DoRA 74.3, AdaLoRA 72.3, RouteLoRA 75.6. Per-task table included.",
+        "Mistral-7B average accuracy: LoRA 76.2, DoRA 77.5, RouteLoRA 78.9.",
+        "Ablations: Number of experts K (2,4,8,16) -> 73.0, 74.6, 75.6, 75.4; without load-balancing loss -> 73.9 (2 experts get 81% tokens); top-1 routing -> 74.8; random-init B -> 74.1 with loss spikes.",
+        "Efficiency: training throughput 0.91x LoRA; inference latency overhead +6% (batch 1, 512 tokens).",
+        "Expert specialization: on GSM8K, experts 3 and 6 receive 64% of routing mass."
+      ],
+      "citation_hints": [
+        "LLaMA-2 and Mistral model cards",
+        "Benchmark papers for each dataset (BoolQ, PIQA, HellaSwag, WinoGrande, ARC-e, ARC-c, OBQA, GSM8K)",
+        "PEFT baseline papers (LoRA, DoRA, AdaLoRA)",
+        "Efficiency measurement methodologies"
+      ]
+    },
+    "conclusion": {
+      "bullets": [
+        "RouteLoRA introduces a token-routed mixture of low-rank experts for parameter-efficient multi-task fine-tuning.",
+        "Achieves superior accuracy at <0.5% trainable parameters, with stable training via load balancing and zero initialization.",
+        "Experts naturally specialize across tasks, enabling cross-task transfer.",
+        "Limitations: added inference latency (+6%), router parameters not counted in trainable budget (small), hyperparameter sensitivity to K and top-k.",
+        "Future work: dynamic expert allocation, scaling to larger models, routing for generation tasks."
+      ],
+      "citation_hints": [
+        "Works on dynamic MoE and efficient inference",
+        "Scaling laws for mixture of experts",
+        "Parameter-efficient fine-tuning for generation"
+      ]
+    }
+  }
+}

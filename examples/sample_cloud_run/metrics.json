@@ -1,0 +1,302 @@
+{
+  "status": "done",
+  "error": null,
+  "created": "2026-12-11 22:04:03",
+  "telemetry": {
+    "wall_seconds": 1878.1,
+    "llm_calls": 51,
+    "llm_failures": 8,
+    "fallbacks": 0,
+    "prompt_tokens": 141578,
+    "completion_tokens": 53614,
+    "tokens_estimated": false,
+    "latency_p50": 21.86,
+    "latency_p95": 97.36,
+    "per_agent": {
+      "literature": {
+        "calls": 5,
+        "failed": 0,
+        "prompt_tokens": 10210,
+        "completion_tokens": 195,
+        "latency_mean": 2.21,
+        "latency_p95": 3.76,
+        "models": [
+          "gemini:gemini-flash-lite-latest"
+        ]
+      },
+      "outline": {
+        "calls": 4,
+        "failed": 1,
+        "prompt_tokens": 4898,
+        "completion_tokens": 12183,
+        "latency_mean": 86.91,
+        "latency_p95": 97.36,
+        "models": [
+          "nvidia:nvidia/nemotron-3-ultra-550b-a55b"
+        ]
+      },
+      "plot": {
+        "calls": 7,
+        "failed": 1,
+        "prompt_tokens": 9788,
+        "completion_tokens": 7728,
+        "latency_mean": 27.48,
+        "latency_p95": 62.73,
+        "models": [
+          "nvidia:minimaxai/minimax-m3.1-flash"
+        ]
+      },
+      "refiner": {
+        "calls": 8,
+        "failed": 1,
+        "prompt_tokens": 32408,
+        "completion_tokens": 15189,
+        "latency_mean": 49.63,
+        "latency_p95": 66.92,
+        "models": [
+          "nvidia:nvidia/nemotron-3-ultra-550b-a55b"
+        ]
+      },
+      "reviewer": {
+        "calls": 9,
+        "failed": 3,
+        "prompt_tokens": 48904,
+        "completion_tokens": 4867,
+        "latency_mean": 75.27,
+        "latency_p95": 203.97,
+        "models": [
+          "gemini:gemini-3.5-flash"
+        ]
+      },
+      "vision": {
+        "calls": 8,
+        "failed": 2,
+        "prompt_tokens": 7214,
+        "completion_tokens": 985,
+        "latency_mean": 6.16,
+        "latency_p95": 10.9,
+        "models": [
+          "gemini:gemini-flash-lite-latest"
+        ]
+      },
+      "writer": {
+        "calls": 10,
+        "failed": 0,
+        "prompt_tokens": 28156,
+        "completion_tokens": 12467,
+        "latency_mean": 37.75,
+        "latency_p95": 100.07,
+        "models": [
+          "nvidia:nvidia/nemotron-3-ultra-550b-a55b"
+        ]
+      }
+    },
+    "stages": {
+      "outline": {
+        "seconds": 323.36,
+        "runs": 1,
+        "status": "done"
+      },
+      "approve_outline": {
+        "seconds": 0.0,
+        "runs": 1,
+        "status": "done"
+      },
+      "plotting": {
+        "seconds": 177.81,
+        "runs": 1,
+        "status": "done"
+      },
+      "literature": {
+        "seconds": 210.66,
+        "runs": 1,
+        "status": "done"
+      },
+      "writing": {
+        "seconds": 209.16,
+        "runs": 1,
+        "status": "done"
+      },
+      "review_initial": {
+        "seconds": 138.42,
+        "runs": 1,
+        "status": "done"
+      },
+      "refine": {
+        "seconds": 460.58,
+        "runs": 2,
+        "status": "done"
+      },
+      "review_candidate": {
+        "seconds": 530.21,
+        "runs": 2,
+        "status": "done"
+      },
+      "finalize": {
+        "seconds": 5.72,
+        "runs": 1,
+        "status": "done"
+      }
+    },
+    "counters": {
+      "latex_compiles": 3
+    }
+  },
+  "config": {
+    "models": {
+      "outline": [
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+        "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+        "gemini:gemini-3.5-flash",
+        "nvidia:minimaxai/minimax-m3.1-flash"
+      ],
+      "literature": [
+        "gemini:gemini-flash-lite-latest",
+        "nvidia:minimaxai/minimax-m3.1-flash",
+        "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+      ],
+      "plot": [
+        "nvidia:minimaxai/minimax-m3.1-flash",
+        "gemini:gemini-flash-lite-latest",
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b"
+      ],
+      "vision": [
+        "gemini:gemini-flash-lite-latest",
+        "gemini:gemini-3.5-flash",
+        "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "openrouter:nvidia/nemotron-3.5-super-vl:free"
+      ],
+      "writer": [
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+        "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+        "gemini:gemini-3.5-flash",
+        "nvidia:mistralai/mistral-large-4-1t-a52b"
+      ],
+      "reviewer": [
+        "gemini:gemini-3.5-flash",
+        "nvidia:z-ai/glm-5.3-flash",
+        "nvidia:moonshotai/kimi-k3.1-pro",
+        "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+      ],
+      "refiner": [
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+        "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+        "gemini:gemini-3.5-flash",
+        "nvidia:mistralai/mistral-large-4-1t-a52b"
+      ]
+    },
+    "temperature": 0.75,
+    "max_tokens": 4096,
+    "section_max_tokens": 6000,
+    "venue": "ICLR",
+    "rag": {
+      "enabled": true,
+      "fulltext_papers": 8,
+      "top_k": 4,
+      "embeddings": "gemini:gemini-embedding-001"
+    },
+    "cutoff_date": null,
+    "max_figures": 4,
+    "plot_critique_rounds": 2,
+    "plot_workers": 2,
+    "papers_per_query": 8,
+    "max_citations": 35,
+    "citation_coverage": 0.9,
+    "lit_workers": 4,
+    "n_reviewers": 2,
+    "review_temperature": 0.3,
+    "refine_iterations": 3,
+    "latex_fix_attempts": 3
+  },
+  "quality": {
+    "citations": {
+      "queries": 20,
+      "candidates_found": 174,
+      "verified_candidates": 139,
+      "in_bibliography": 35,
+      "cited_in_paper": 30,
+      "citation_coverage": 0.857,
+      "with_abstract": 35,
+      "with_doi_or_arxiv": 34,
+      "sources": {
+        "openalex": 35
+      },
+      "hallucinated_keys_removed": 0,
+      "citation_precision": 1.0
+    },
+    "rag": {
+      "enabled": true,
+      "mode": "bm25",
+      "papers_indexed": 35,
+      "papers_fulltext": 8,
+      "chunks": 605,
+      "queries": 11,
+      "papers_retrieved": 17
+    },
+    "figures": {
+      "count": 4,
+      "spec_rendered": 4,
+      "code_fallback": 0
+    },
+    "review": {
+      "history": [
+        3.5,
+        4.5,
+        4.0
+      ],
+      "versions": [
+        {
+          "version": "v0",
+          "overall": 3.5,
+          "scores": {
+            "soundness": 2.0,
+            "presentation": 2.5,
+            "contribution": 2.0,
+            "clarity": 3.0,
+            "related_work": 2.0
+          },
+          "weaknesses": 9
+        },
+        {
+          "version": "v1",
+          "overall": 4.5,
+          "scores": {
+            "soundness": 2.5,
+            "presentation": 3.0,
+            "contribution": 2.5,
+            "clarity": 3.5,
+            "related_work": 3.5
+          },
+          "weaknesses": 9
+        },
+        {
+          "version": "v2",
+          "overall": 4.0,
+          "scores": {
+            "soundness": 2.0,
+            "presentation": 3.5,
+            "contribution": 2.0,
+            "clarity": 3.5,
+            "related_work": 3.5
+          },
+          "weaknesses": 9
+        }
+      ],
+      "initial": 3.5,
+      "final": 4.5,
+      "gain": 1.0,
+      "iterations": 2
+    },
+    "document": {
+      "pdf_compiled": true,
+      "pages": 12,
+      "words": 2476,
+      "tables": 2,
+      "figures_in_text": 4,
+      "equations": 5,
+      "versions_compiled": 3
+    },
+    "title": "RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning",
+    "minutes": 31.3
+  }
+}

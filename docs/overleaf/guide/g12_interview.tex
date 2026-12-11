@@ -150,6 +150,18 @@ keys the model wrote were valid before cleanup.
 \emph{A:} Read the errors, saw rows with more cells than the table spec, wrote a small function that widens the spec.
 \emph{R:} The failing paper compiled at once; fewer model calls; the lesson is to fix with code whatever code can fix.
 
+\textbf{Story 5: The day every model name broke.}
+\emph{S:} When the API keys finally arrived, every one of the 12 cloud model names in the config failed. Some were
+retired (HTTP 410 ``end of life''), some free versions were removed (404), one provider blocked our network (403) and
+the embedding model was gone too. \emph{T:} Get the cloud profile working the same day and stop this from happening
+silently again. \emph{A:} Listed each provider's current models, tested candidates for plain text, JSON output and
+images, and rebuilt every chain so the reviewer still uses a different model family from the writer. I wrote
+\code{docs/check\_models.py}, which sends one tiny request to every model and shows which model each role will really
+use, and added a Models page to the dashboard. I also changed the client so that after its last retry it moves to the
+next model at once instead of waiting. \emph{R:} All 10 models in the new chains answered and every role had a working
+first choice. The lesson: treat model names like library versions that can disappear, and test them before every
+demo.
+
 \subsection{The resume entry}
 \begin{tcolorbox}[colback=white, colframe=black!40, boxrule=0.5pt, arc=2pt]
 \small
@@ -163,8 +175,11 @@ RAG (BM25 + embeddings, reciprocal rank fusion) over full texts; \RESUMEprecisio
 automatic cleanup.
 \item Built a FastAPI backend with live agent streaming (SSE), outline approval, a dashboard, an MCP server, and
 per-run telemetry (tokens, p95 latency, fallbacks, compile rate) with an evaluation script.
+\item Ran end to end on free cloud APIs: a 12-page paper with 35 verified citations (30 cited) and no made-up keys,
+in 31 minutes and 51 model calls; recovered from every dropped call with retries.
 \item Shipped with Docker on free hosting (Render + GitHub Pages), CI tests with fake models, and per-role fallback
-chains across 6 model providers.
+chains across 6 model providers; rebuilt the chains when every free model name was retired and added a model check
+script and dashboard page.
 \end{itemize}
 \end{tcolorbox}
 Change the numbers to your latest results table before you send your resume. Add the GitHub link and the live
@@ -236,6 +251,6 @@ Vector database & Store that finds nearest vectors fast. \\
 \item[$\square$] I can draw the agent graph, the RAG pipeline and the 1,000-user design.
 \item[$\square$] I know my real numbers from the latest results table.
 \item[$\square$] I have the live dashboard and GitHub links ready, and the demo works (wake the free server first).
-\item[$\square$] I can tell all four STAR stories in under two minutes each.
+\item[$\square$] I can tell all five STAR stories in under two minutes each.
 \item[$\square$] I can name three limits of my project and how I would fix them.
 \end{itemize}

@@ -111,7 +111,7 @@ credentials.
 
 \subsection{The dashboard}
 The dashboard is a single page in plain JavaScript: no framework and no build step, so it can be hosted anywhere as
-static files. It uses hash routes (\code{\#/runs}, \code{\#/run/ID}, \code{\#/job/ID}) and draws charts as SVG with a
+static files. It uses hash routes (\code{\#/runs}, \code{\#/run/ID}, \code{\#/job/ID}; \code{\#/run/ID/metrics} opens a tab directly) and draws charts as SVG with a
 small helper (\code{charts.js}). The backend address comes from \code{static/config.js}; empty means ``same server''.
 
 \begin{table}[!htbp]
@@ -124,8 +124,9 @@ small helper (\code{charts.js}). The backend address comes from \code{static/con
 New paper & Form for idea, log, guidelines; demo button; profile (cloud/local); options; own API key; approval switch \\
 Job & Live graph with the active step, log, model calls, timer; outline editor when paused \\
 Runs & Every finished run with score, citations, time, tokens \\
-Run detail & PDF viewer, scores per version, citation stats, figures, citation list, outline, all files \\
+Run detail & PDF viewer, scores of the first draft and the kept version, citation stats, RAG numbers, the models that actually answered, figures, citation list, outline, all files \\
 Metrics & Averages across runs, charts of scores and cost per agent, latest evaluation \\
+Models & Each agent's model chain, which provider keys the server has (never the values), models seen working \\
 How it works & The real graph diagram, generated from the code \\
 \bottomrule
 \end{tabularx}

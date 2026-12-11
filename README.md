@@ -18,6 +18,8 @@ evaluation**, tests and a Docker image that hosts for free (backend on Render, d
 | Interfaces | Web dashboard (live SSE), REST API (`/docs`), CLI, MCP tools |
 | Metrics | Reviewer scores, citation precision and coverage, compile rate, tokens, latency, cost per agent |
 
+<p align="center"><img src="docs/images/run_metrics.png" width="49%" alt="Run detail: reviewer scores, citation funnel, RAG and the models that answered"> <img src="docs/images/models.png" width="49%" alt="Models page: provider keys and the fallback chain of each agent"></p>
+
 ---
 
 ## How it works
@@ -67,6 +69,7 @@ copy .env.example .env        # paste any free key: GEMINI_API_KEY, NVIDIA_API_K
 python -m uvicorn server.app:app --port 7860
 ```
 Open http://localhost:7860, press **Load demo example**, then **Start the agents**.
+Check your keys and model names first with `python docs/check_models.py` (see [docs/API_KEYS.md](docs/API_KEYS.md)).
 
 Fully local, no keys needed:
 ```powershell
@@ -89,8 +92,8 @@ Make a folder with `idea.md` and `experimental_log.md`. Optional: `guidelines.md
 
 | Interface | How |
 |---|---|
-| Dashboard | `/`: new paper form, live agent graph and log, outline approval, runs with PDF, metrics charts, figures, citations |
-| REST API | `POST /api/jobs`, `GET /api/jobs/{id}/events` (SSE), `POST /api/jobs/{id}/approve`, `GET /api/runs`, `GET /api/metrics/overview`. Interactive docs at `/docs` |
+| Dashboard | `/`: new paper form, live agent graph and log, outline approval, runs with PDF, metrics charts, figures, citations, models page. A run tab can be linked directly: `#/run/<id>/metrics` |
+| REST API | `POST /api/jobs`, `GET /api/jobs/{id}/events` (SSE), `POST /api/jobs/{id}/approve`, `GET /api/runs`, `GET /api/metrics/overview`, `GET /api/providers`. Interactive docs at `/docs` |
 | CLI | `python run.py --inputs ... [--resume] [--cutoff YYYY-MM-DD] [--approve-outline]` |
 | MCP | `python -m orchestra.mcp_server`. Tools: `search_literature`, `verify_citation`, `render_figure`, `write_paper`, `paper_status` |
 
@@ -116,6 +119,17 @@ python -m eval.run_eval --cases examples/demo --configs config.local.json config
 python -m eval.run_eval --aggregate "runs/*" examples/sample_run                         # tabulate existing runs
 ```
 Results go to `eval/results/` and appear on the dashboard's **Metrics** page.
+
+### Measured runs (same demo idea)
+
+| Run | Writer model | Review score | Verified / cited | Citation precision | Pages | Minutes | LLM calls | Tokens |
+|---|---|---|---|---|---|---|---|---|
+| [cloud sample](examples/sample_cloud_run) | Nemotron 3 Ultra (NVIDIA, free) | 3.5 → 4.5 → 4.0, kept 4.5 (Gemini reviewer) | 35 / 30 | 100% | 12 | 31.3 | 51 | 195k |
+| [local sample](examples/sample_run) | qwen2.5:7b (Ollama) | 7 → 7, kept v0 (7B reviewer) | 20 / 9 | 100% | 7 | 37.8 | 24 | 71k |
+| earlier local run, no RAG | qwen2.5:7b (Ollama) | 7 → 7 | 20 / 10 | 92% | 8 | 35.1 | 21 | – |
+
+One run per setup, so these are signals, not a benchmark. Review scores are only comparable within one reviewer
+model. In the cloud run 8 of 51 calls failed (dropped connections, busy servers) and retries recovered all of them.
 
 ## Deploy for free
 
@@ -150,19 +164,21 @@ eval/run_eval.py  evaluation harness
 deploy/           build_frontend.py (static dashboard for GitHub Pages); render.yaml at the root
 tests/            offline tests (pytest)
 docs/overleaf/    project documentation + study guide (LaTeX, IEEE format) → also zipped for Overleaf
-examples/         demo inputs (synthetic) and a sample finished run
+examples/         demo inputs (synthetic) and two finished runs: sample_run (local 7B) and sample_cloud_run (free cloud models)
 ```
 
 ## Development
 
 ```powershell
 pip install -r requirements-dev.txt
-python -m pytest            # offline, ~10 s
+python -m pytest            # offline, a few seconds
 python -m ruff check .
 ```
 
 ## Caveats
-- Quality scales with the model: a 7B local model gives a rough draft; free 70B-class cloud models do much better.
+- Quality scales with the model: a 7B local model gives a rough draft; the large free cloud models do better.
+- Reviewer scores are only comparable when the same reviewer model gave them. The cloud reviewer (Gemini) is much
+  stricter than the local 7B reviewer, so a cloud 4.5 and a local 7 do not mean the local paper is better.
 - The reviewer is an LLM; treat its scores as a signal.
 - Free model catalogues change often. `python docs/check_models.py` shows which names in `config.json` still work
   (all were tested on 2026-12-11).

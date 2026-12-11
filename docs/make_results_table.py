@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from orchestra.metrics import run_metrics  # noqa: E402
 
+CAPTION = (r"\caption{Measured results of finished runs. Review scores list every version; a revision that "
+           r"scored lower was rejected and the earlier version kept. Scores from different reviewer models "
+           r"are not comparable.}")
+
 
 def cell(v, fmt="{}"):
     return "--" if v is None else fmt.format(v)
@@ -29,6 +33,8 @@ def main(dirs, labels=None):
         tokens = (t.get("prompt_tokens", 0) + t.get("completion_tokens", 0)) if t and not t.get("partial") else None
         precisions.append(c.get("citation_precision"))
         hist = " $\\rightarrow$ ".join(f"{s:g}" for s in r.get("history") or [])
+        if hist and r.get("final") is not None and (r.get("history") or [None])[-1] != r.get("final"):
+            hist += f" (kept {r['final']:g})"  # the last revision scored lower and was rejected
         rows.append([
             labels.get(d, "sample run" if d.name == "sample_run" else d.name[:15]).replace("_", "\\_"),
             writer[0].split(":", 1)[-1].replace("_", "\\_"),
@@ -45,7 +51,7 @@ def main(dirs, labels=None):
         ])
     head = ["Run", "Writer model", "Review score", "Verified cites", "Cited", "Cite precision",
             "RAG chunks (full texts)", "PDF", "Pages", "Minutes", "LLM calls", "Tokens"]
-    lines = [r"\begin{table}[!htbp]", r"\centering\small", r"\caption{Measured results of finished runs}",
+    lines = [r"\begin{table}[!htbp]", r"\centering\small", CAPTION,
              r"\label{tab:results}", r"\resizebox{\linewidth}{!}{%", r"\begin{tabular}{llcrrrccrrrr}", r"\toprule",
              " & ".join(rf"\textbf{{{h}}}" for h in head) + r" \\", r"\midrule"]
     lines += [" & ".join(row) + r" \\" for row in rows]

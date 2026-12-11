@@ -1,14 +1,15 @@
 \begin{table}[!htbp]
 \centering\small
-\caption{Measured results of finished runs}
+\caption{Measured results of finished runs. Review scores list every version; a revision that scored lower was rejected and the earlier version kept. Scores from different reviewer models are not comparable.}
 \label{tab:results}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{llcrrrccrrrr}
 \toprule
 \textbf{Run} & \textbf{Writer model} & \textbf{Review score} & \textbf{Verified cites} & \textbf{Cited} & \textbf{Cite precision} & \textbf{RAG chunks (full texts)} & \textbf{PDF} & \textbf{Pages} & \textbf{Minutes} & \textbf{LLM calls} & \textbf{Tokens} \\
 \midrule
-sample run (with RAG) & qwen2.5:7b & 7 $\rightarrow$ 7 & 20 & 9 & 100\% & 488 (8) & yes & 7 & 37.8 & 24 & 70,913 \\
-earlier run (no RAG) & qwen2.5:7b & 7 $\rightarrow$ 7 & 20 & 10 & 92\% & -- & yes & 8 & 35.1 & 21 & -- \\
+cloud run (free APIs, RAG) & nvidia/nemotron-3-ultra-550b-a55b & 3.5 $\rightarrow$ 4.5 $\rightarrow$ 4 (kept 4.5) & 35 & 30 & 100\% & 605 (8) & yes & 12 & 31.3 & 51 & 195,192 \\
+local 7B run (RAG) & qwen2.5:7b & 7 $\rightarrow$ 7 & 20 & 9 & 100\% & 488 (8) & yes & 7 & 37.8 & 24 & 70,913 \\
+earlier local run (no RAG) & qwen2.5:7b & 7 $\rightarrow$ 7 & 20 & 10 & 92\% & -- & yes & 8 & 35.1 & 21 & -- \\
 \bottomrule
 \end{tabular}}
 \end{table}

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -82,6 +83,8 @@ def write_results(rows: list[dict], description: str) -> Path:
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # Windows consoles cannot print every character
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", nargs="*", default=[], help="input folders (idea.md + experimental_log.md)")
     ap.add_argument("--configs", nargs="*", default=["config.local.json"])

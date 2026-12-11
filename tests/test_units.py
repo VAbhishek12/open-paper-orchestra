@@ -160,3 +160,10 @@ def test_fix_column_counts_widens_spec():
     ok = "\\begin{tabular}{p{2cm}c}\na & b \\\\\n\\end{tabular}"
     assert latex.fix_column_counts(ok) == ok
 
+
+
+def test_clean_abstract_drops_heading_the_model_added():
+    assert latex.clean_abstract("\\subsection{Abstract}\nWe propose X.") == "We propose X."
+    assert latex.clean_abstract("\\textbf{Abstract:} We propose X.") == "We propose X."
+    assert latex.clean_abstract("Abstract: We propose X.") == "We propose X."
+    assert latex.clean_abstract("Abstractions help. We propose X.") == "Abstractions help. We propose X."

@@ -1,0 +1,23 @@
+{
+  "type": "grouped_bar",
+  "categories": [
+    "Avg accuracy"
+  ],
+  "series": {
+    "Without load-balancing loss": [
+      73.9
+    ],
+    "Top-1 routing": [
+      74.8
+    ],
+    "Random-init B": [
+      74.1
+    ],
+    "RouteLoRA": [
+      75.6
+    ]
+  },
+  "xlabel": "Metric",
+  "ylabel": "Average accuracy (%)",
+  "highlight": "RouteLoRA"
+}

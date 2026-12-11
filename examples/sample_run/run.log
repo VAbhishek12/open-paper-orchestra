@@ -1,0 +1,32 @@
+13:57:31 [1/5] Outline Agent
+14:01:19    title: RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning
+14:01:19 [3/5] Literature Review Agent (parallel with Plotting)
+14:01:19 [2/5] Plotting Agent (parallel with Literature)
+14:01:19    [lit] 17 queries, 12 seed titles
+14:01:47    [lit] 89 verified candidates after cutoff/dedup
+14:02:28    [plot] method_overview: critic score 8 OK
+14:04:12    [plot] accuracy_comparison: critic score 8 OK
+14:04:28    [lit] citation registry: 20 papers -> references.bib
+14:04:30    [rag] full text: AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient 
+14:04:34    [rag] full text: Parameter-Efficient Fine-Tuning Methods for Pretrained Langu
+14:04:37    [rag] full text: HydraLoRA: An Asymmetric LoRA Architecture for Efficient Fin
+14:04:38    [rag] full text: Federated Fine-tuning of Large Language Models under Heterog
+14:04:41    [rag] full text: Conditionally Adaptive Multi-Task Learning: Improving Transf
+14:04:44    [rag] full text: MR-GSM8K: A Meta-Reasoning Benchmark for Large Language Mode
+14:04:47    [rag] full text: Multi-Task Instruction Tuning of LLaMa for Specific Scenario
+14:04:50    [rag] full text: HellaSwag-Pro: A Large-Scale Bilingual Benchmark for Evaluat
+14:04:50    [rag] 488 chunks from 20 papers (8 full text)
+14:09:15 [4/5] Section Writing Agent
+14:11:14    [write] method: 2240 chars
+14:15:16    [write] experiments: 3553 chars
+14:16:05    [write] conclusion: 1622 chars
+14:16:42 [5/5] Content Refinement Agent (simulated peer review)
+14:18:41    v0 overall=7.0 scores={'soundness': 4.0, 'presentation': 3.0, 'contribution': 4.0, 'clarity': 3.0, 'related_work': 4.0}
+14:20:09    [refine] revised introduction (1 issues)
+14:23:31    [refine] revised related_work (1 issues)
+14:27:20    [refine] revised method (1 issues)
+14:31:49    [refine] revised experiments (1 issues)
+14:33:01    [refine] revised conclusion (1 issues)
+14:35:14    v1 overall=7.0 (prev 7.0)
+14:35:14    rejected v1; reverting to previous version and halting
+14:35:17 Done in 37.8 min. Final: runs\demo_rag\paper_final.tex (+PDF)

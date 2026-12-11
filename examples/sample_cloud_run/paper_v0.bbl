@@ -1,0 +1,291 @@
+\begin{thebibliography}{35}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Chen et~al.(2023)Chen, Zhang, Shi, Li, Smola, and
+  Yang]{chen2023parameterefficient}
+Jiaao Chen, Aston Zhang, Xingjian Shi, Mu~Li, Alex~J. Smola, and Diyi Yang.
+\newblock {Parameter-Efficient Fine-Tuning Design Spaces}.
+\newblock In \emph{International Conference on Learning Representations}, 2023.
+\newblock \doi{10.48550/arxiv.2301.01821}.
+
+\bibitem[Cui et~al.(2026)Cui, Li, Zeng, Zhao, Qian, Duan, Liu, and
+  Zhou]{cui2026igulora}
+Xuan Cui, Huiyue Li, Run Zeng, Yunfei Zhao, Jinrui Qian, Wei Duan, Bo~Liu, and
+  Zhanpeng Zhou.
+\newblock {IGU-LoRA: Adaptive Rank Allocation via Integrated Gradients and
+  Uncertainty-Aware Scoring}.
+\newblock In \emph{International Conference on Learning Representations}, 2026.
+\newblock \doi{10.48550/arxiv.2603.13792}.
+
+\bibitem[Ding et~al.(2023)Ding, Lv, Wang, Chen, Zhou, Liu, and
+  Sun]{ding2023sparse}
+Ning Ding, Xingtai Lv, Qiaosen Wang, Yulin Chen, Bowen Zhou, Zhiyuan Liu, and
+  Maosong Sun.
+\newblock {Sparse Low-rank Adaptation of Pre-trained Language Models}.
+\newblock In \emph{Conference on Empirical Methods in Natural Language
+  Processing (EMNLP)}, 2023.
+\newblock \doi{10.18653/v1/2023.emnlp-main.252}.
+
+\bibitem[Fedus et~al.(2021)Fedus, Zoph, and Shazeer]{fedus2021switch}
+William Fedus, Barret Zoph, and Noam Shazeer.
+\newblock {Switch Transformers: Scaling to Trillion Parameter Models with
+  Simple and Efficient Sparsity}.
+\newblock \emph{arXiv preprint arXiv:2101.03961}, 2021.
+\newblock \doi{10.48550/arxiv.2101.03961}.
+
+\bibitem[Hayou et~al.(2024)Hayou, Ghosh, and Yu]{hayou2024lora}
+Soufiane Hayou, Nikhil Ghosh, and Bin Yu.
+\newblock {LoRA+: Efficient Low Rank Adaptation of Large Models}.
+\newblock In \emph{International Conference on Machine Learning}, 2024.
+\newblock \doi{10.48550/arxiv.2402.12354}.
+
+\bibitem[Hu et~al.(2022)Hu, Shen, Wallis, Allen-Zhu, Li, Wang, Wang, and
+  Chen]{hu2022lora}
+J.~Edward Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean
+  Wang, Lu~Wang, and Weizhu Chen.
+\newblock {LoRA: Low-Rank Adaptation of Large Language Models}.
+\newblock In \emph{International Conference on Learning Representations}, 2022.
+\newblock \doi{10.48550/arxiv.2106.09685}.
+
+\bibitem[Hwang et~al.(2024)Hwang, Park, Lee, Yang, and Maeng]{hwang2024pclora}
+Insung Hwang, Haewon Park, Youngwan Lee, Jooyoung Yang, and SunJae Maeng.
+\newblock {PC-LoRA: Low-Rank Adaptation for Progressive Model Compression with
+  Knowledge Distillation}.
+\newblock \emph{arXiv preprint arXiv:2406.09117}, 2024.
+\newblock \doi{10.48550/arxiv.2406.09117}.
+
+\bibitem[Jiang et~al.(2023)Jiang, Sablayrolles, Mensch, Bamford, Chaplot,
+  de~Las~Casas, Bressand, Lengyel, Lample, Saulnier, Lavaud, Lachaux, Stock,
+  Scao, Lavril, Wang, Lacroix, and Sayed]{jiang2023mistral}
+Albert~Qiaochu Jiang, Alexandre Sablayrolles, Arthur Mensch, Chris Bamford,
+  Devendra~Singh Chaplot, Diego de~Las~Casas, Florian Bressand, Gianna Lengyel,
+  Guillaume Lample, Lucile Saulnier, Lelio~Renard Lavaud, Marie-Anne Lachaux,
+  Pierre Stock, Teven~Le Scao, Thibaut Lavril, Thomas Wang, Timothee Lacroix,
+  and William~El Sayed.
+\newblock {Mistral 7B}.
+\newblock \emph{arXiv preprint arXiv:2310.06825}, 2023.
+\newblock \doi{10.48550/arxiv.2310.06825}.
+
+\bibitem[Lepikhin et~al.(2020)Lepikhin, Lee, Xu, Chen, Frat, Huang, Krikun,
+  Shazeer, and Chen]{lepikhin2020gshard}
+Dmitry Lepikhin, HyoukJoong Lee, Yuanzhong Xu, Dehao Chen, Orhan Frat, Yanping
+  Huang, Maxim Krikun, Noam Shazeer, and Zhifeng Chen.
+\newblock {GShard: Scaling Giant Models with Conditional Computation and
+  Automatic Sharding}.
+\newblock \emph{arXiv preprint arXiv:2006.16668}, 2020.
+\newblock \doi{10.48550/arxiv.2006.16668}.
+
+\bibitem[Lepikhin et~al.(2021)Lepikhin, Lee, Xu, Chen, Frat, Huang, Krikun,
+  Shazeer, and Chen]{lepikhin2021gshard}
+Dmitry Lepikhin, HyoukJoong Lee, Yuanzhong Xu, Dehao Chen, Orhan Frat, Yanping
+  Huang, Maxim Krikun, Noam Shazeer, and Zhifeng Chen.
+\newblock {GShard: Scaling Giant Models with Conditional Computation and
+  Automatic Sharding}.
+\newblock In \emph{International Conference on Learning Representations}, 2021.
+
+\bibitem[Li et~al.(2025)Li, He, Li, Wang, Shang, and Huang]{tao2025flatlora}
+Tao Li, Zhengbao He, Yujun Li, Yasheng Wang, Lifeng Shang, and Xiaolin Huang.
+\newblock {Flat-LoRA: Low-Rank Adaptation over a Flat Loss Landscape}.
+\newblock In \emph{International Conference on Machine Learning}, 2025.
+\newblock \doi{10.48550/arxiv.2409.14396}.
+
+\bibitem[Li and Liang(2021)]{li2021prefixtuning}
+Xiang~Lisa Li and Percy Liang.
+\newblock {Prefix-Tuning: Optimizing Continuous Prompts for Generation}.
+\newblock \emph{arXiv preprint arXiv:2101.00190}, 2021.
+\newblock \doi{10.18653/v1/2021.acl-long.353}.
+
+\bibitem[Liu et~al.(2024{\natexlab{a}})Liu, Wu, Zhao, Zhu, Xu, Tian, and
+  Zheng]{liu2024when}
+Qidong Liu, Xian Wu, Xiangyu Zhao, Yuanshao Zhu, Derong Xu, Feng Tian, and
+  Yefeng Zheng.
+\newblock {When MOE Meets LLMs: Parameter Efficient Fine-tuning for Multi-task
+  Medical Applications}.
+\newblock In \emph{International ACM SIGIR Conference on Research and
+  Development in Information Retrieval (SIGIR)}, 2024{\natexlab{a}}.
+\newblock \doi{10.1145/3626772.3657722}.
+
+\bibitem[Liu et~al.(2024{\natexlab{b}})Liu, Wang, Yin, Molchanov, Wang, Cheng,
+  and Chen]{liu2024dora}
+Shih-Yang Liu, Chien-Yi Wang, Hongxu Yin, Pavlo~A. Molchanov, Yu-Chiang~Frank
+  Wang, Kwang-Ting~Tim Cheng, and Min-Hung Chen.
+\newblock {DoRA: Weight-Decomposed Low-Rank Adaptation}.
+\newblock \emph{arXiv preprint arXiv:2402.09353}, 2024{\natexlab{b}}.
+\newblock \doi{10.48550/arxiv.2402.09353}.
+
+\bibitem[Mahabadi et~al.(2021)Mahabadi, Ruder, Dehghani, and
+  Henderson]{mahabadi2021parameterefficient}
+Rabeeh~Karimi Mahabadi, Sebastian Ruder, Mostafa Dehghani, and James Henderson.
+\newblock {Parameter-efficient Multi-task Fine-tuning for Transformers via
+  Shared Hypernetworks}.
+\newblock \emph{arXiv preprint arXiv:2106.04489}, 2021.
+\newblock \doi{10.18653/v1/2021.acl-long.47}.
+
+\bibitem[Nasiri and Garraghan(2025)]{nasiri2025edora}
+Hamid Nasiri and Peter Garraghan.
+\newblock {EDoRA: Efficient Weight-Decomposed Low-Rank Adaptation via Singular
+  Value Decomposition}.
+\newblock \emph{arXiv preprint arXiv:2501.12067}, 2025.
+\newblock \doi{10.48550/arxiv.2501.12067}.
+
+\bibitem[Ning et~al.(2025)Ning, Lara, Guo, and Rastogi]{ning2025mode}
+Lin Ning, Harsh Lara, Meiqi Guo, and Abhinav Rastogi.
+\newblock {MoDE: Effective Multi-task Parameter Efficient Fine-Tuning with a
+  Mixture of Dyadic Experts}.
+\newblock In \emph{Findings of the Association for Computational Linguistics:
+  NAACL}, 2025.
+\newblock \doi{10.18653/v1/2025.findings-naacl.460}.
+
+\bibitem[Omi et~al.(2025)Omi, Sen, and Farhadi]{omi2025load}
+Nabil Omi, Siddhartha Sen, and Ali Farhadi.
+\newblock {Load Balancing Mixture of Experts with Similarity Preserving
+  Routers}.
+\newblock \emph{arXiv preprint arXiv:2506.14038}, 2025.
+\newblock \doi{10.48550/arxiv.2506.14038}.
+
+\bibitem[Pfeiffer et~al.(2021)Pfeiffer, Kamath, Ruckle, Cho, and
+  Gurevych]{pfeiffer2021adapterfusion}
+Jonas Pfeiffer, Aishwarya Kamath, Andreas Ruckle, Kyunghyun Cho, and Iryna
+  Gurevych.
+\newblock {AdapterFusion: Non-Destructive Task Composition for Transfer
+  Learning}.
+\newblock In \emph{Conference of the European Chapter of the Association for
+  Computational Linguistics}, 2021.
+\newblock \doi{10.18653/v1/2021.eacl-main.39}.
+
+\bibitem[Qiu et~al.(2025)Qiu, Huang, Zheng, Wen, Wang, Men, Titov, Liu, Zhou,
+  and Lin]{qiu2025demons}
+Zihan Qiu, Zeyu Huang, Bo~Zheng, Kaiyue Wen, Zekun Wang, Rui Men, Ivan Titov,
+  Dayiheng Liu, Jingren Zhou, and Junyang Lin.
+\newblock {Demons in the Detail: On Implementing Load Balancing Loss for
+  Training Specialized Mixture-of-Expert Models}.
+\newblock In \emph{Proceedings of the conference - Association for
+  Computational Linguistics. Meeting}, 2025.
+\newblock \doi{10.18653/v1/2025.acl-long.249}.
+
+\bibitem[Touvron et~al.(2023)Touvron, Lavril, Izacard, Martinet, Lachaux,
+  Lacroix, Roziere, Goyal, Hambro, Azhar, Rodriguez, Joulin, Grave, and
+  Lample]{touvron2023llama}
+Hugo Touvron, Thibaut Lavril, Gautier Izacard, Xavier Martinet, Marie-Anne
+  Lachaux, Timothee Lacroix, Baptiste Roziere, Naman Goyal, Eric Hambro, Faisal
+  Azhar, Aurelien Rodriguez, Armand Joulin, Edouard Grave, and Guillaume
+  Lample.
+\newblock {LLaMA: Open and Efficient Foundation Language Models}.
+\newblock \emph{arXiv preprint arXiv:2302.13971}, 2023.
+\newblock \doi{10.48550/arxiv.2302.13971}.
+
+\bibitem[Wang et~al.(2019)Wang, Pruksachatkun, Nangia, Singh, Michael, Hill,
+  Levy, and Bowman]{wang2019superglue}
+Alex Wang, Yada Pruksachatkun, Nikita Nangia, Amanpreet Singh, Julian Michael,
+  Felix Hill, Omer Levy, and Samuel~R. Bowman.
+\newblock {SuperGLUE: A Stickier Benchmark for General-Purpose Language
+  Understanding Systems}.
+\newblock In \emph{neural information processing systems}, 2019.
+\newblock \doi{10.48550/arxiv.1905.00537}.
+
+\bibitem[Wang et~al.(2024)Wang, Gao, Zhao, Sun, and
+  Dai]{wang2024auxiliarylossfree}
+Lean Wang, Huazuo Gao, Chenggang Zhao, Xu~Sun, and Damai Dai.
+\newblock {Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts}.
+\newblock \emph{arXiv preprint arXiv:2408.15664}, 2024.
+\newblock \doi{10.48550/arxiv.2408.15664}.
+
+\bibitem[Wang et~al.(2025)Wang, Zhu, and Chen]{wang2025remoe}
+Ziteng Wang, Jun Zhu, and Jianfei Chen.
+\newblock {ReMoE: Fully Differentiable Mixture-of-Experts with ReLU Routing}.
+\newblock In \emph{International Conference on Learning Representations}, 2025.
+\newblock \doi{10.48550/arxiv.2412.14711}.
+
+\bibitem[Wei et~al.(2022)Wei, Bosma, Zhao, Guu, Yu, Lester, Du, Dai, and
+  Le]{wei2022finetuned}
+Jason Wei, Maarten Bosma, Vincent Zhao, Kelvin Guu, Adams~Wei Yu, Brian Lester,
+  Nan Du, Andrew~M. Dai, and Quoc~Viet Le.
+\newblock {Finetuned Language Models Are Zero-Shot Learners}.
+\newblock In \emph{International Conference on Learning Representations}, 2022.
+\newblock \doi{10.48550/arxiv.2109.01652}.
+
+\bibitem[Wen et~al.(2025)Wen, Wang, Feng, Ma, Liu, Wang, Guo, Chen, Jegelka,
+  and You]{wen2025route}
+Tiansheng Wen, Yifei Wang, Aosong Feng, Long Ma, Xinyang Liu, Yifan Wang,
+  Lixuan Guo, Bo~Chen, Stefanie Jegelka, and Chenyu You.
+\newblock {Route Experts by Sequence, not by Token}.
+\newblock \emph{arXiv preprint arXiv:2511.06494}, 2025.
+\newblock \doi{10.48550/arxiv.2511.06494}.
+
+\bibitem[Wu et~al.(2024)Wu, Wang, Zhao, and Wong]{wu2024mixtureofsubspaces}
+Taiqiang Wu, Jiahao Wang, Zhe Zhao, and Ngai Wong.
+\newblock {Mixture-of-Subspaces in Low-Rank Adaptation}.
+\newblock In \emph{Conference on Empirical Methods in Natural Language
+  Processing (EMNLP)}, 2024.
+\newblock \doi{10.18653/v1/2024.emnlp-main.450}.
+
+\bibitem[Xin et~al.(2024)Xin, Lu, Lin, Zhou, Zhu, Wang, Liu, Han, and
+  Sun]{xin2024beyond}
+Chunlei Xin, Yaojie Lu, Hongyu Lin, Shuheng Zhou, Huijia Zhu, Weiqiang Wang,
+  Zhongyi Liu, Xianpei Han, and Le~Sun.
+\newblock {Beyond Full Fine-tuning: Harnessing the Power of LoRA for Multi-Task
+  Instruction Tuning}.
+\newblock In \emph{Language Resources and Evaluation Conference (LREC)}, 2024.
+\newblock \doi{10.63317/2vwsp22dxock}.
+
+\bibitem[Yang et~al.(2025)Yang, Muhtar, Shen, Zhan, Liu, Wang, Sun, Deng, Sun,
+  Zhang, Chen, and Tong]{yang2025mtllora}
+Yaming Yang, Dilxat Muhtar, Yelong Shen, Yuefeng Zhan, Jianfeng Liu, Yujing
+  Wang, Hao Sun, Weiwei Deng, Feng Sun, Qi~Zhang, Weizhu Chen, and Yunhai Tong.
+\newblock {MTL-LoRA: Low-Rank Adaptation for Multi-Task Learning}.
+\newblock In \emph{Proceedings of the AAAI Conference on Artificial
+  Intelligence}, 2025.
+\newblock \doi{10.1609/aaai.v39i20.35509}.
+
+\bibitem[Zaken et~al.(2022)Zaken, Goldberg, and Ravfogel]{zaken2022bitfit}
+Elad~Ben Zaken, Yoav Goldberg, and Shauli Ravfogel.
+\newblock {BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based
+  Masked Language-models}.
+\newblock In \emph{Proceedings of the conference - Association for
+  Computational Linguistics. Meeting}, 2022.
+\newblock \doi{10.18653/v1/2022.acl-short.1}.
+
+\bibitem[Zeng and Lee(2024)]{zeng2024expressive}
+Yuchen Zeng and Kangwook Lee.
+\newblock {The Expressive Power of Low-Rank Adaptation}.
+\newblock In \emph{International Conference on Learning Representations}, 2024.
+\newblock \doi{10.48550/arxiv.2310.17513}.
+
+\bibitem[Zeng et~al.(2024)Zeng, Miao, Gao, Zhang, and Deng]{zeng2024adamoe}
+Zihao Zeng, Yibo Miao, Hongcheng Gao, Hao Zhang, and Zhijie Deng.
+\newblock {AdaMoE: Token-Adaptive Routing with Null Experts for
+  Mixture-of-Experts Language Models}.
+\newblock In \emph{Findings of the Association for Computational Linguistics:
+  EMNLP (Findings of EMNLP)}, 2024.
+\newblock \doi{10.18653/v1/2024.findings-emnlp.361}.
+
+\bibitem[Zhang et~al.(2023)Zhang, Chen, Bukharin, Karampatziakis, He, Cheng,
+  Chen, and Zhao]{zhang2023adalora}
+Qingru Zhang, Minshuo Chen, Alexander Bukharin, Nikos Karampatziakis, Pengcheng
+  He, Yu~Cheng, Weizhu Chen, and Tuo Zhao.
+\newblock {AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient
+  Fine-Tuning}.
+\newblock \emph{arXiv preprint arXiv:2303.10512}, 2023.
+\newblock \doi{10.48550/arxiv.2303.10512}.
+
+\bibitem[Zhou et~al.(2022)Zhou, Lei, Liu, Du, Huang, Zhao, Dai, Chen, Le, and
+  Laudon]{zhou2022mixtureofexperts}
+Yanqi Zhou, Tao Lei, Hanxiao Liu, Nan Du, Yanping Huang, Vincent~Y. Zhao,
+  Andrew Dai, Zhifeng Chen, Quoc~Viet Le, and James~P. Laudon.
+\newblock {Mixture-Of-Experts with Expert Choice Routing}.
+\newblock In \emph{neural information processing systems}, 2022.
+\newblock \doi{10.52202/068431-0515}.
+
+\bibitem[Zhu et~al.(2024)Zhu, Tian, Yin, Ni, Wang, and Xie]{zhu2024iapt}
+Wei~Hua Zhu, Aaron~Xuxiang Tian, Congrui Yin, Yuan Ni, Xiaoling Wang, and
+  Guotong Xie.
+\newblock {IAPT: Instance-Aware Prompt Tuning for Large Language Models}.
+\newblock In \emph{Proceedings of the conference - Association for
+  Computational Linguistics. Meeting}, 2024.
+\newblock \doi{10.18653/v1/2024.acl-long.771}.
+
+\end{thebibliography}

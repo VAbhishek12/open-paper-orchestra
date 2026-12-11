@@ -1,0 +1,142 @@
+{
+  "overall": 3.5,
+  "scores": {
+    "soundness": 2.0,
+    "presentation": 2.5,
+    "contribution": 2.0,
+    "clarity": 3.0,
+    "related_work": 2.0
+  },
+  "weaknesses": [
+    {
+      "section": "abstract",
+      "issue": "The abstract is truncated mid-sentence at the very end ('Training throughput reaches 0.91x Lo').",
+      "suggestion": "Complete the abstract sentence properly before submission."
+    },
+    {
+      "section": "related_work",
+      "issue": "The paper cites several non-existent or post-dated references (e.g., 'cui2026igulora', 'nasiri2025edora', 'ning2025mode'), raising concerns regarding citation accuracy and literature groundedness. Furthermore, token-routed MoE for LoRA (such as MixLoRA) is already established in the literature, weakening the claim of novelty regarding token-level routing.",
+      "suggestion": "Clean up citations to ensure all references exist and accurately reflect published literature. Refine novelty claims to properly position RouteLoRA against existing token-routed LoRA frameworks (e.g., MixLoRA)."
+    },
+    {
+      "section": "experiments",
+      "issue": "The multi-task training setup lacks critical details. It is unclear whether models were trained on the training splits of the 8 benchmarks directly or on a distinct instruction-tuning dataset (e.g., FLAN/Alpaca), making it difficult to assess potential data contamination or in-domain vs. zero-shot multi-task transfer.",
+      "suggestion": "Explicitly define the exact training dataset composition, prompt formats, and train/eval splits for all 8 evaluation benchmarks."
+    },
+    {
+      "section": "method",
+      "issue": "The authors admit in the limitations section that router parameters are excluded from the main trainable parameter budget count (0.44%), which introduces inconsistency when comparing budgets directly against parameter-matched baselines like LoRA and DoRA.",
+      "suggestion": "Include all router parameters explicitly within the parameter budget calculations and ensure strict matching across all PEFT baselines."
+    },
+    {
+      "section": "abstract",
+      "issue": "The abstract is incomplete and cut off mid-sentence at the end ('Training throughput reaches 0.91x Lo').",
+      "suggestion": "Ensure the abstract text is complete and properly formatted before submission."
+    },
+    {
+      "section": "method",
+      "issue": "In Section 3.2, the architectural specification incorrectly states that LLaMA-2-7B has '4 attention + 2 MLP projections per layer'. LLaMA-2 uses SwiGLU activations, which consist of 3 linear projections in the MLP (gate_proj, up_proj, down_proj) plus 4 attention projections (q_proj, k_proj, v_proj, o_proj), totaling 7 projections per layer.",
+      "suggestion": "Correct the layer projection count and update parameter budget and FLOP calculation equations accordingly."
+    },
+    {
+      "section": "method",
+      "issue": "Limited novelty: combining low-rank adapters with MoE token routing and standard Switch Transformer load-balancing loss ($L_{bal} = K \\sum f_i p_i$) is an incremental combination of existing techniques (Hu et al., 2021; Fedus et al., 2021).",
+      "suggestion": "Better highlight unique theoretical insights or algorithmic innovations that differentiate RouteLoRA from prior MoE-PEFT hybrids beyond combining established components."
+    },
+    {
+      "section": "experiments",
+      "issue": "Lack of experimental variance reporting: performance metrics across 8 benchmarks are presented as single point values without standard deviations, error bars, or multi-run seeds.",
+      "suggestion": "Report mean and standard deviation over at least 3 random seeds to demonstrate statistical significance, especially given tight margins like +1.3% over DoRA."
+    },
+    {
+      "section": "related_work",
+      "issue": "Includes multiple citations dated 2025 and 2026 (e.g., cui2026igulora, nasiri2025edora, ning2025mode, omi2025load, qiu2025demons), which appear erroneous or hallucinated.",
+      "suggestion": "Verify citation metadata for correctness and replace non-existent/future references with accurate scholarly citations."
+    }
+  ],
+  "raw": [
+    {
+      "summary": "The paper presents RouteLoRA, a Parameter-Efficient Fine-Tuning (PEFT) method combining Low-Rank Adaptation (LoRA) with dynamic Mixture-of-Experts (MoE) token routing. RouteLoRA replaces standard static single-adapter per layer with K low-rank experts (r=4) per attention and MLP projection. A linear top-2 token-level router routes tokens to experts, while a load-balancing auxiliary loss (adapted from Switch Transformer) prevents expert collapse. Evaluated on LLaMA-2-7B and Mistral-7B across 8 standard reasoning and arithmetic tasks, RouteLoRA achieves 75.6% average accuracy, outperforming LoRA (71.6%) and DoRA (74.3%).",
+      "strengths": [
+        "Clear motivation for extending single-adapter PEFT to token-level MoE for multi-task learning.",
+        "Comprehensive baseline comparisons (LoRA, DoRA, AdaLoRA, Full FT) across two base model families (LLaMA-2-7B and Mistral-7B).",
+        "Includes essential ablation studies validating the auxiliary loss, top-k routing choice, number of experts, and zero-initialization strategy."
+      ],
+      "weaknesses": [
+        {
+          "section": "abstract",
+          "issue": "The abstract is truncated mid-sentence at the very end ('Training throughput reaches 0.91x Lo').",
+          "suggestion": "Complete the abstract sentence properly before submission."
+        },
+        {
+          "section": "related_work",
+          "issue": "The paper cites several non-existent or post-dated references (e.g., 'cui2026igulora', 'nasiri2025edora', 'ning2025mode'), raising concerns regarding citation accuracy and literature groundedness. Furthermore, token-routed MoE for LoRA (such as MixLoRA) is already established in the literature, weakening the claim of novelty regarding token-level routing.",
+          "suggestion": "Clean up citations to ensure all references exist and accurately reflect published literature. Refine novelty claims to properly position RouteLoRA against existing token-routed LoRA frameworks (e.g., MixLoRA)."
+        },
+        {
+          "section": "experiments",
+          "issue": "The multi-task training setup lacks critical details. It is unclear whether models were trained on the training splits of the 8 benchmarks directly or on a distinct instruction-tuning dataset (e.g., FLAN/Alpaca), making it difficult to assess potential data contamination or in-domain vs. zero-shot multi-task transfer.",
+          "suggestion": "Explicitly define the exact training dataset composition, prompt formats, and train/eval splits for all 8 evaluation benchmarks."
+        },
+        {
+          "section": "method",
+          "issue": "The authors admit in the limitations section that router parameters are excluded from the main trainable parameter budget count (0.44%), which introduces inconsistency when comparing budgets directly against parameter-matched baselines like LoRA and DoRA.",
+          "suggestion": "Include all router parameters explicitly within the parameter budget calculations and ensure strict matching across all PEFT baselines."
+        }
+      ],
+      "scores": {
+        "soundness": 2,
+        "presentation": 3,
+        "contribution": 2,
+        "clarity": 3,
+        "related_work": 2
+      },
+      "overall": 3,
+      "decision": "reject"
+    },
+    {
+      "summary": "This paper presents RouteLoRA, a PEFT method that combines Mixture-of-Experts (MoE) with Low-Rank Adaptation (LoRA) for multi-task instruction tuning. By maintaining a pool of K=8 rank-4 experts at each linear projection layer and utilizing a lightweight linear router with top-2 softmax, RouteLoRA dynamically assigns tokens to experts. Training stability and expert utilization are maintained using zero-initialized adapter weights and a standard Switch-Transformer style load-balancing auxiliary loss. Evaluation on LLaMA-2-7B and Mistral-7B across 8 benchmarks shows performance improvements over standard LoRA and DoRA at a matched parameter budget.",
+      "strengths": [
+        "Clear motivation addressing the capacity bottleneck of single-adapter PEFT when adapting to diverse multi-task instruction mixtures.",
+        "Well-structured empirical evaluation comparing against standard baselines (LoRA, DoRA, AdaLoRA, Full Fine-Tuning) with parameter counts matched around ~0.44%.",
+        "Comprehensive ablation studies analyzing the impact of expert count K, load-balancing auxiliary loss, top-k routing choices, and expert initialization schemes."
+      ],
+      "weaknesses": [
+        {
+          "section": "abstract",
+          "issue": "The abstract is incomplete and cut off mid-sentence at the end ('Training throughput reaches 0.91x Lo').",
+          "suggestion": "Ensure the abstract text is complete and properly formatted before submission."
+        },
+        {
+          "section": "method",
+          "issue": "In Section 3.2, the architectural specification incorrectly states that LLaMA-2-7B has '4 attention + 2 MLP projections per layer'. LLaMA-2 uses SwiGLU activations, which consist of 3 linear projections in the MLP (gate_proj, up_proj, down_proj) plus 4 attention projections (q_proj, k_proj, v_proj, o_proj), totaling 7 projections per layer.",
+          "suggestion": "Correct the layer projection count and update parameter budget and FLOP calculation equations accordingly."
+        },
+        {
+          "section": "method",
+          "issue": "Limited novelty: combining low-rank adapters with MoE token routing and standard Switch Transformer load-balancing loss ($L_{bal} = K \\sum f_i p_i$) is an incremental combination of existing techniques (Hu et al., 2021; Fedus et al., 2021).",
+          "suggestion": "Better highlight unique theoretical insights or algorithmic innovations that differentiate RouteLoRA from prior MoE-PEFT hybrids beyond combining established components."
+        },
+        {
+          "section": "experiments",
+          "issue": "Lack of experimental variance reporting: performance metrics across 8 benchmarks are presented as single point values without standard deviations, error bars, or multi-run seeds.",
+          "suggestion": "Report mean and standard deviation over at least 3 random seeds to demonstrate statistical significance, especially given tight margins like +1.3% over DoRA."
+        },
+        {
+          "section": "related_work",
+          "issue": "Includes multiple citations dated 2025 and 2026 (e.g., cui2026igulora, nasiri2025edora, ning2025mode, omi2025load, qiu2025demons), which appear erroneous or hallucinated.",
+          "suggestion": "Verify citation metadata for correctness and replace non-existent/future references with accurate scholarly citations."
+        }
+      ],
+      "scores": {
+        "soundness": 2,
+        "presentation": 2,
+        "contribution": 2,
+        "clarity": 3,
+        "related_work": 2
+      },
+      "overall": 4,
+      "decision": "reject"
+    }
+  ]
+}

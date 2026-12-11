@@ -20,7 +20,7 @@ def assemble(template: str, title: str, abstract: str, sections: dict[str, str],
     The template's preamble is kept as-is (venue style files etc.).
     Everything between \\begin{document} and \\end{document} is replaced.
     """
-    body_parts = [r"\maketitle", "", r"\begin{abstract}", abstract.strip(), r"\end{abstract}", ""]
+    body_parts = [r"\maketitle", "", r"\begin{abstract}", clean_abstract(abstract), r"\end{abstract}", ""]
     for key in SECTION_ORDER:
         if key in sections and sections[key].strip():
             text = clean_headings(sections[key].strip(), SECTION_TITLES[key])
@@ -51,6 +51,15 @@ def assemble(template: str, title: str, abstract: str, sections: dict[str, str],
     if bst:
         body = body.replace(rf"\bibliography{{{bib_name}}}", bst.group(0) + f"\n\\bibliography{{{bib_name}}}")
     return pre + "\\begin{document}\n" + body + "\n\\end{document}\n"
+
+
+def clean_abstract(text: str) -> str:
+    """Drop a heading the model put inside the abstract; the template already prints "Abstract"."""
+    text = text.strip()
+    text = re.sub(r"^\\(?:sub)*section\*?\{\s*abstract\s*\}\s*", "", text, flags=re.I)
+    text = re.sub(r"^\\(?:paragraph|textbf)\{\s*abstract[.:]?\s*\}\s*[.:]?\s*", "", text, flags=re.I)
+    text = re.sub(r"^abstract\s*[.:]\s*", "", text, flags=re.I)
+    return text.strip()
 
 
 def clean_headings(text: str, title: str) -> str:

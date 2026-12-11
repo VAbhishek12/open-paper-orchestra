@@ -13,6 +13,7 @@ import json
 import math
 import re
 import threading
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -120,9 +121,19 @@ def make_embedder(spec: str | None, keys: dict | None = None):
     def embed(texts: list[str]) -> list[list[float]]:
         out = []
         for i in range(0, len(texts), 32):
-            r = requests.post(url, headers={"Authorization": f"Bearer {key}"},
-                              json={"model": model, "input": texts[i:i + 32]}, timeout=120)
-            r.raise_for_status()
+            for attempt in range(3):  # a dropped connection or a busy server should not switch RAG off for the run
+                try:
+                    r = requests.post(url, headers={"Authorization": f"Bearer {key}"},
+                                      json={"model": model, "input": texts[i:i + 32]}, timeout=120)
+                    if r.status_code == 429 or r.status_code >= 500:
+                        raise requests.HTTPError(f"retryable {r.status_code}", response=r)
+                    r.raise_for_status()
+                    break
+                except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as e:
+                    code = getattr(getattr(e, "response", None), "status_code", None)
+                    if attempt == 2 or (code is not None and code < 500 and code != 429):
+                        raise
+                    time.sleep(2 * (attempt + 1))
             out += [d["embedding"] for d in r.json()["data"]]
         return out
     return embed

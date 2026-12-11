@@ -1,0 +1,143 @@
+{
+  "overall": 4.0,
+  "scores": {
+    "soundness": 2.0,
+    "presentation": 3.5,
+    "contribution": 2.0,
+    "clarity": 3.5,
+    "related_work": 3.5
+  },
+  "weaknesses": [
+    {
+      "section": "experiments",
+      "issue": "The paper does not detail the composition, size, prompt templates, or training/evaluation splits of the multi-task instruction-tuning dataset mixture. As acknowledged in the text, this creates a major reproducibility issue and introduces potential train-test data contamination on the eight evaluation benchmarks.",
+      "suggestion": "Provide a complete data card detailing the exact instruction tuning datasets used, prompt formats, sample counts, and explicit filtering procedures to guarantee zero contamination with downstream test sets."
+    },
+    {
+      "section": "experiments",
+      "issue": "Main results and ablations are reported from single evaluation runs without multi-seed statistical analysis (mean and standard deviation). Given that the improvement over DoRA is 1.3 percentage points on LLaMA-2-7B, the lack of variance estimates weakens the statistical significance of the claimed gains.",
+      "suggestion": "Run experiments across at least 3 to 5 random seeds for key baselines and RouteLoRA, reporting mean and standard deviation along with standard significance tests (e.g., p-values)."
+    },
+    {
+      "section": "method",
+      "issue": "Technical novelty is incremental. Combining low-rank adapters with token-level top-k routing and GShard/Switch auxiliary load-balancing losses is a straightforward application of established MoE techniques to PEFT, closely resembling existing MoE-PEFT literature (e.g., AdaMoE, MixLoRA, MTL-LoRA).",
+      "suggestion": "Clarify and highlight structural or algorithmic mechanisms unique to RouteLoRA compared to existing token-routed low-rank expert models beyond standard parameter tuning and projection selection."
+    },
+    {
+      "section": "experiments",
+      "issue": "Results on Mistral-7B only report aggregate average accuracy in a summary table without providing per-task breakdown comparisons.",
+      "suggestion": "Include the full per-benchmark results table for Mistral-7B alongside LLaMA-2-7B to allow a complete task-by-task cross-architecture comparison."
+    },
+    {
+      "section": "method",
+      "issue": "Technical flaw regarding inference merging: Section 3.2 claims that at inference time 'the router and expert outputs can be merged into a single effective weight matrix per token'. Dynamically constructing a d x d effective weight matrix W_eff = W + sum g_i(h) B_i A_i per token requires O(d^2 r) matrix operations per token, which is vastly more expensive than computing the low-rank forward pass B_i(A_i h) in O(d r) time. Unlike standard LoRA where B A is static and folded into W offline before inference, dynamic token-level routing inherently prevents offline weight folding.",
+      "suggestion": "Correct the claim about weight merging. Clarify that token-level routing requires executing low-rank operations dynamically at runtime, which explains the observed latency overhead."
+    },
+    {
+      "section": "experiments",
+      "issue": "Lack of experimental reproducibility and potential data contamination: The exact training dataset mixture, prompt templates, dataset sizes, and train/eval splits for the 8 evaluation tasks are omitted from Section 4.1.",
+      "suggestion": "Provide a detailed Data Card specifying the exact training corpus, prompt formatting, sequence lengths, and train/validation/test splits to ensure reproducibility and rule out train-test contamination."
+    },
+    {
+      "section": "experiments",
+      "issue": "Lack of statistical significance reporting: Results across all methods are reported from a single random seed without standard deviations or confidence intervals.",
+      "suggestion": "Run experiments across at least 3 to 5 random seeds for all main baselines and report mean +/- standard deviation to verify if the 1.3% margin over DoRA is statistically significant."
+    },
+    {
+      "section": "method",
+      "issue": "Incremental methodological novelty: RouteLoRA combines top-k token-level routing (Switch Transformer / GShard) with LoRA adapters per projection layer and applies the standard Switch Transformer auxiliary loss (L_bal = K sum f_i p_i). The individual components are standard building blocks combined straightforwardly.",
+      "suggestion": "Provide deeper theoretical or empirical analysis demonstrating why per-projection token routing specifically resolves cross-task interference better than layer-level or MLP-only MoE routing."
+    },
+    {
+      "section": "experiments",
+      "issue": "Incomplete reporting for Mistral-7B: Table 2 provides only aggregate average accuracy on Mistral-7B without per-benchmark breakdowns.",
+      "suggestion": "Include the full per-benchmark performance matrix for Mistral-7B as done for LLaMA-2-7B in Table 1."
+    }
+  ],
+  "raw": [
+    {
+      "summary": "This paper introduces RouteLoRA, a token-routed Mixture-of-Experts (MoE) variant for parameter-efficient fine-tuning (PEFT). RouteLoRA attaches a pool of K low-rank experts (rank r=4, K=8) to every attention and SwiGLU MLP projection layer (7 per layer) in LLaMA-2-7B and Mistral-7B. Routing is performed dynamically per token using a lightweight linear layer with top-2 softmax selection, combined with a standard Switch-style load-balancing auxiliary loss and zero-initialization of up-projection matrices. Evaluated on an eight-task instruction tuning benchmark, RouteLoRA achieves an average accuracy of 75.6% on LLaMA-2-7B (outperforming DoRA by 1.3% and Full FT by 2.5%) at a parameter budget of ~0.44% of the base model.",
+      "strengths": [
+        "Well-motivated approach targeting the capacity limitations of shared single-adapter PEFT methods in heterogeneous multi-task instruction tuning.",
+        "Detailed parameter count and computational complexity analysis, explicitly matching parameter budgets against rank-16 LoRA and DoRA baselines.",
+        "Comprehensive ablation studies covering key hyper-parameters and design choices (number of experts K, load-balancing loss, routing top-k, and B-matrix zero-initialization).",
+        "Clear writing style and well-structured presentation of the method and efficiency tradeoffs."
+      ],
+      "weaknesses": [
+        {
+          "section": "experiments",
+          "issue": "The paper does not detail the composition, size, prompt templates, or training/evaluation splits of the multi-task instruction-tuning dataset mixture. As acknowledged in the text, this creates a major reproducibility issue and introduces potential train-test data contamination on the eight evaluation benchmarks.",
+          "suggestion": "Provide a complete data card detailing the exact instruction tuning datasets used, prompt formats, sample counts, and explicit filtering procedures to guarantee zero contamination with downstream test sets."
+        },
+        {
+          "section": "experiments",
+          "issue": "Main results and ablations are reported from single evaluation runs without multi-seed statistical analysis (mean and standard deviation). Given that the improvement over DoRA is 1.3 percentage points on LLaMA-2-7B, the lack of variance estimates weakens the statistical significance of the claimed gains.",
+          "suggestion": "Run experiments across at least 3 to 5 random seeds for key baselines and RouteLoRA, reporting mean and standard deviation along with standard significance tests (e.g., p-values)."
+        },
+        {
+          "section": "method",
+          "issue": "Technical novelty is incremental. Combining low-rank adapters with token-level top-k routing and GShard/Switch auxiliary load-balancing losses is a straightforward application of established MoE techniques to PEFT, closely resembling existing MoE-PEFT literature (e.g., AdaMoE, MixLoRA, MTL-LoRA).",
+          "suggestion": "Clarify and highlight structural or algorithmic mechanisms unique to RouteLoRA compared to existing token-routed low-rank expert models beyond standard parameter tuning and projection selection."
+        },
+        {
+          "section": "experiments",
+          "issue": "Results on Mistral-7B only report aggregate average accuracy in a summary table without providing per-task breakdown comparisons.",
+          "suggestion": "Include the full per-benchmark results table for Mistral-7B alongside LLaMA-2-7B to allow a complete task-by-task cross-architecture comparison."
+        }
+      ],
+      "scores": {
+        "soundness": 2,
+        "presentation": 4,
+        "contribution": 2,
+        "clarity": 4,
+        "related_work": 3
+      },
+      "overall": 4,
+      "decision": "reject"
+    },
+    {
+      "summary": "The paper presents RouteLoRA, a token-routed Mixture-of-Experts (MoE) extension of Low-Rank Adaptation (LoRA) for multi-task instruction tuning. RouteLoRA attaches a pool of K low-rank experts (rank r=4, K=8) to every attention and MLP projection (7 projections per transformer layer) and routes tokens via a top-2 softmax linear router. It uses standard zero-initialization for matrix B and a standard Switch Transformer load-balancing auxiliary loss to stabilize training without warm-up. Evaluated on LLaMA-2-7B and Mistral-7B across 8 reasoning/commonsense benchmarks, RouteLoRA achieves a 75.6% average accuracy at 0.44% parameter budget, outperforming LoRA (71.6%) and DoRA (74.3%).",
+      "strengths": [
+        "Well-structured paper layout including parameter count derivations, ablations, and explicit limitations.",
+        "Comprehensive baseline comparison against LoRA, DoRA, AdaLoRA, and Full Fine-Tuning under matched parameter budgets (~0.44%).",
+        "Solid empirical gains on challenging reasoning tasks like GSM8K (+3.4 over DoRA) and ARC-c (+1.5 over DoRA)."
+      ],
+      "weaknesses": [
+        {
+          "section": "method",
+          "issue": "Technical flaw regarding inference merging: Section 3.2 claims that at inference time 'the router and expert outputs can be merged into a single effective weight matrix per token'. Dynamically constructing a d x d effective weight matrix W_eff = W + sum g_i(h) B_i A_i per token requires O(d^2 r) matrix operations per token, which is vastly more expensive than computing the low-rank forward pass B_i(A_i h) in O(d r) time. Unlike standard LoRA where B A is static and folded into W offline before inference, dynamic token-level routing inherently prevents offline weight folding.",
+          "suggestion": "Correct the claim about weight merging. Clarify that token-level routing requires executing low-rank operations dynamically at runtime, which explains the observed latency overhead."
+        },
+        {
+          "section": "experiments",
+          "issue": "Lack of experimental reproducibility and potential data contamination: The exact training dataset mixture, prompt templates, dataset sizes, and train/eval splits for the 8 evaluation tasks are omitted from Section 4.1.",
+          "suggestion": "Provide a detailed Data Card specifying the exact training corpus, prompt formatting, sequence lengths, and train/validation/test splits to ensure reproducibility and rule out train-test contamination."
+        },
+        {
+          "section": "experiments",
+          "issue": "Lack of statistical significance reporting: Results across all methods are reported from a single random seed without standard deviations or confidence intervals.",
+          "suggestion": "Run experiments across at least 3 to 5 random seeds for all main baselines and report mean +/- standard deviation to verify if the 1.3% margin over DoRA is statistically significant."
+        },
+        {
+          "section": "method",
+          "issue": "Incremental methodological novelty: RouteLoRA combines top-k token-level routing (Switch Transformer / GShard) with LoRA adapters per projection layer and applies the standard Switch Transformer auxiliary loss (L_bal = K sum f_i p_i). The individual components are standard building blocks combined straightforwardly.",
+          "suggestion": "Provide deeper theoretical or empirical analysis demonstrating why per-projection token routing specifically resolves cross-task interference better than layer-level or MLP-only MoE routing."
+        },
+        {
+          "section": "experiments",
+          "issue": "Incomplete reporting for Mistral-7B: Table 2 provides only aggregate average accuracy on Mistral-7B without per-benchmark breakdowns.",
+          "suggestion": "Include the full per-benchmark performance matrix for Mistral-7B as done for LLaMA-2-7B in Table 1."
+        }
+      ],
+      "scores": {
+        "soundness": 2,
+        "presentation": 3,
+        "contribution": 2,
+        "clarity": 3,
+        "related_work": 4
+      },
+      "overall": 4,
+      "decision": "reject"
+    }
+  ]
+}

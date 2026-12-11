@@ -1,0 +1,82 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "label": "Input token states",
+      "group": "input"
+    },
+    {
+      "id": "base",
+      "label": "Frozen attention/MLP base",
+      "group": "model"
+    },
+    {
+      "id": "router",
+      "label": "Linear top-2 router",
+      "group": "module"
+    },
+    {
+      "id": "experts",
+      "label": "K experts per projection",
+      "group": "module"
+    },
+    {
+      "id": "merge",
+      "label": "Residual + expert sum",
+      "group": "module"
+    },
+    {
+      "id": "output",
+      "label": "Updated hidden states",
+      "group": "output"
+    },
+    {
+      "id": "loss",
+      "label": "Task + load-balance loss",
+      "group": "loss"
+    }
+  ],
+  "edges": [
+    [
+      "input",
+      "base"
+    ],
+    [
+      "input",
+      "router"
+    ],
+    [
+      "router",
+      "experts",
+      "Top-2"
+    ],
+    [
+      "router",
+      "merge",
+      "Weights"
+    ],
+    [
+      "experts",
+      "merge",
+      "Outputs"
+    ],
+    [
+      "base",
+      "merge"
+    ],
+    [
+      "merge",
+      "output"
+    ],
+    [
+      "output",
+      "loss"
+    ],
+    [
+      "router",
+      "loss",
+      "Load stats"
+    ]
+  ],
+  "direction": "LR"
+}

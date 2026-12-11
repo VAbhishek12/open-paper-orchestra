@@ -55,3 +55,29 @@ def test_embedder_needs_key(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert rag.make_embedder("gemini:gemini-embedding-001") is None
     assert rag.make_embedder(None) is None
+
+
+def test_embedder_retries_a_dropped_connection(monkeypatch):
+    import requests
+
+    calls = {"n": 0}
+
+    class Resp:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": [{"embedding": [1.0, 0.0]}]}
+
+    def fake_post(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise requests.ConnectionError("connection reset")
+        return Resp()
+
+    monkeypatch.setattr(rag.requests, "post", fake_post)
+    monkeypatch.setattr(rag.time, "sleep", lambda s: None)
+    embed = rag.make_embedder("gemini:gemini-embedding-001", {"GEMINI_API_KEY": "test"})
+    assert embed(["one chunk"]) == [[1.0, 0.0]] and calls["n"] == 2

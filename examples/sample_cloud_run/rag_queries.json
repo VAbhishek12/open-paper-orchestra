@@ -1,0 +1,104 @@
+{
+  "mode": "bm25",
+  "queries": [
+    {
+      "query": "RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning Parameter-efficient fine-tuning (PEFT) methods like LoRA attach a single low-rank adapter per layer, limiting capacity for heterogeneous multi-task settings. Training separate adapters per task multipl",
+      "hits": [
+        "ning2025mode",
+        "liu2024when",
+        "liu2024dora",
+        "nasiri2025edora"
+      ]
+    },
+    {
+      "query": "RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning Parameter-efficient fine-tuning: LoRA, DoRA, AdaLoRA, Prefix-Tuning, Prompt Tuning, BitFit, AdapterFusion. Mixture of Experts for scaling LLMs: GShard, Switch Transformers, Expert Choice Routing. Token",
+      "hits": [
+        "liu2024when",
+        "ning2025mode",
+        "zhou2022mixtureofexperts",
+        "zeng2024adamoe"
+      ]
+    },
+    {
+      "query": "RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning method Architecture: For each attention and MLP projection in the frozen base model, attach a pool of K low-rank experts (rank r). Each expert consists of matrices A (Gaussian init) and B (zero init). ",
+      "hits": [
+        "fedus2021switch",
+        "fedus2021switch",
+        "omi2025load",
+        "hu2022lora"
+      ]
+    },
+    {
+      "query": "RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning experiments Setup: LLaMA-2-7B and Mistral-7B frozen; multi-task mixture of 8 tasks (commonsense, arithmetic, code, summarization); baselines: full FT, LoRA (r=16), DoRA (r=16), AdaLoRA; RouteLoRA: K=8,",
+      "hits": [
+        "liu2024dora",
+        "jiang2023mistral",
+        "hu2022lora",
+        "hu2022lora"
+      ]
+    },
+    {
+      "query": "- The abstract is truncated mid-sentence at the very end ('Training throughput reaches 0.91x Lo'). -> Complete the abstract sentence properly before submission.\n- The abstract is incomplete and cut off mid-sentence at the end ('Training throughput reaches 0.91x Lo'). -> Ensure the abstract text is c",
+      "hits": [
+        "wei2022finetuned",
+        "wang2019superglue",
+        "wei2022finetuned",
+        "wang2019superglue"
+      ]
+    },
+    {
+      "query": "- The paper cites several non-existent or post-dated references (e.g., 'cui2026igulora', 'nasiri2025edora', 'ning2025mode'), raising concerns regarding citation accuracy and literature groundedness. Furthermore, token-routed MoE for LoRA (such as MixLoRA) is already established in the literature, we",
+      "hits": [
+        "hu2022lora",
+        "fedus2021switch",
+        "zeng2024adamoe",
+        "lepikhin2020gshard"
+      ]
+    },
+    {
+      "query": "- The multi-task training setup lacks critical details. It is unclear whether models were trained on the training splits of the 8 benchmarks directly or on a distinct instruction-tuning dataset (e.g., FLAN/Alpaca), making it difficult to assess potential data contamination or in-domain vs. zero-shot",
+      "hits": [
+        "wei2022finetuned",
+        "wei2022finetuned",
+        "hu2022lora",
+        "li2021prefixtuning"
+      ]
+    },
+    {
+      "query": "- The authors admit in the limitations section that router parameters are excluded from the main trainable parameter budget count (0.44%), which introduces inconsistency when comparing budgets directly against parameter-matched baselines like LoRA and DoRA. -> Include all router parameters explicitl",
+      "hits": [
+        "cui2026igulora",
+        "lepikhin2020gshard",
+        "jiang2023mistral",
+        "fedus2021switch"
+      ]
+    },
+    {
+      "query": "- Contradiction in trainable parameter budget accounting. Section 3.2 explicitly includes the 7.3M router parameters in the total budget calculation (66.0M / 0.44%), stating 'our reported 0.44% already accounts for the full RouteLoRA parameter set'. However, the Limitations section in Conclusion sta",
+      "hits": [
+        "fedus2021switch",
+        "hu2022lora",
+        "hu2022lora",
+        "fedus2021switch"
+      ]
+    },
+    {
+      "query": "- Lack of reproducibility details and statistical significance testing. The manuscript self-acknowledges that exact dataset compositions, prompt templates, and train/eval splits are omitted, and results reflect only a single training run without confidence intervals or seed variance. -> Provide exac",
+      "hits": [
+        "wei2022finetuned",
+        "jiang2023mistral",
+        "jiang2023mistral",
+        "wei2022finetuned"
+      ]
+    },
+    {
+      "query": "- Incremental methodological novelty. Combining token-level top-k routing with low-rank adapters and standard auxiliary load-balancing losses is a direct synthesis of standard MoE mechanics (Switch Transformer) and LoRA, with limited algorithmic innovation beyond parameter placement. -> Highlight un",
+      "hits": [
+        "zeng2024adamoe",
+        "wang2024auxiliarylossfree",
+        "omi2025load",
+        "wen2025route"
+      ]
+    }
+  ]
+}

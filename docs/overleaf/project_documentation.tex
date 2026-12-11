@@ -131,9 +131,16 @@ press approve. LangGraph saves the state while it waits, so nothing is lost.
 Asking a model to write free-form plotting code often fails. Instead, the model fills in a small JSON figure
 description (chart type, categories, series, labels, or nodes and edges for a diagram). Our own matplotlib code
 draws it, so the style is consistent and the code always runs. A free vision model then looks at a preview image
-and scores it from 1 to 10 with a list of problems. If the score is below 8, the model fixes the JSON and we draw
-again. If the JSON route fails three times, the agent falls back to writing plotting code, which runs in a separate
+and scores it from 1 to 10 with a list of problems. Unless the critic marks it acceptable or scores it 8 or more,
+the model fixes the JSON and we draw again. If the JSON route fails three times, the agent falls back to writing plotting code, which runs in a separate
 Python process with a time limit.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/dashboard_figures.jpg}
+\caption{The four figures the plotting agent made in the cloud run, as shown on the dashboard. Each one passed the
+vision critic (scores 7 to 9); two were redrawn after a low first score.}
+\end{figure}
 
 \subsection{Agent 3: Literature and RAG}
 This agent makes sure every reference is real.
@@ -274,6 +281,12 @@ The local profile (\code{config.local.json}) uses Ollama with \code{qwen2.5:7b} 
 \code{/api/chat} endpoint so we can set the context size to 16,384 tokens; the OpenAI-style endpoint ignores this
 setting and silently cuts long prompts at 4,096 tokens.
 
+Free model lists change fast. When the keys arrived for testing, all 12 cloud model names chosen a few weeks
+earlier had been retired, made paid-only or blocked. So the chains were rebuilt from each provider's current list
+(tested on 11 December 2026), and \code{docs/check\_models.py} now sends one tiny request to every model and reports
+which model each role will use. The dashboard's Models page shows the same chains, which providers have a key on the
+server, and which models answered in saved runs.
+
 Users of the hosted dashboard can paste their own free key in the form. It is used for that one job, kept only in
 memory and wiped when the job ends.
 
@@ -327,15 +340,29 @@ with Server-Sent Events.
 \end{table}
 
 \subsection{Dashboard}
-The dashboard is plain HTML, CSS and JavaScript with no build step, and draws its charts as SVG. It has five pages:
+The dashboard is plain HTML, CSS and JavaScript with no build step, and draws its charts as SVG. It has six pages:
 New paper (form, demo example, own key), Job (live graph, log, outline approval), Runs, Run detail (PDF, scores,
-figures, citations, outline, files) and Metrics. When it is hosted separately, \code{static/config.js} holds the
+figures, citations, outline, the models that actually answered, files), Metrics, and Models (each role's chain and
+which provider keys are set). When it is hosted separately, \code{static/config.js} holds the
 backend address.
 
 \begin{figure}[!htbp]
 \centering
+\includegraphics[width=0.85\linewidth]{figures/dashboard_run.jpg}
+\caption{Run detail for the cloud sample: headline numbers, then reviewer scores of the first draft and of the version
+kept as the final paper. The overall score went 3.5, 4.5, 4.0; the last revision scored lower, so it was rejected.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
 \includegraphics[width=0.85\linewidth]{figures/dashboard_metrics.jpg}
-\caption{Metrics page of the dashboard.}
+\caption{Metrics page: every finished run side by side, plus the latest evaluation report.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/dashboard_models.jpg}
+\caption{Models page: which provider keys the server has (never their values) and the model chain of each agent.}
 \end{figure}
 
 \begin{figure}[!htbp]
@@ -378,12 +405,20 @@ collects numbers from runs that already exist, and writes a JSON and Markdown re
 
 \subsection{Reading the numbers honestly}
 \begin{itemize}
-\item The reviewer is also a language model. Its score is a useful signal, not a real acceptance decision. The
-small local model tends to give similar scores to every version.
-\item With RAG, the writer used only real citation keys (100\% precision, none removed) against 92\% before. That
-is one run each with a small model, so treat it as a first signal, not proof. A fair test needs several cases and
+\item The reviewer is also a language model. Its score is a useful signal, not a real acceptance decision. Two
+reviewers can be far apart: Gemini 3.5 Flash gave the cloud paper 3.5, then 4.5 after one revision, while the local 7B
+reviewer gave its own, weaker paper a 7. Only compare scores given by the same reviewer model. The small local model
+also tends to give similar scores to every version.
+\item With RAG, both the local and the cloud writer used only real citation keys (100\% precision, none removed),
+against 92\% in the earlier local run without RAG. That is one run per setup, so treat it as a first signal, not
+proof. A fair test needs several cases and
 several runs per setup, which \code{eval/run\_eval.py} can do.
-\item The sample runs use a 7B model on a laptop. Larger free cloud models write clearly better text.
+\item The local sample uses a 7B model on a laptop. The cloud sample, with Nemotron 3 Ultra as the writer and
+Gemini as the reviewer, wrote a 12-page paper that cites 30 of its 35 verified papers, in 31 minutes, with 51 model
+calls and about 195,000 tokens, all on free tiers.
+\item Free APIs are not steady. In the cloud run, 8 of the 51 calls failed (dropped connections and busy servers).
+Retries on the same model recovered every one, so no fallback was needed. A dropped connection once also switched off
+the embedding search for the whole run, so the embedder now retries before giving up.
 \item Citation precision is high because the writer can only pick from a verified list, and wrong keys are removed.
 That does not prove each citation supports the exact sentence it is attached to.
 \end{itemize}
@@ -472,7 +507,7 @@ dashboard/      web dashboard (HTML, CSS, JS, SVG charts)
 deploy/         build_frontend.py for GitHub Pages
 eval/           evaluation script and results
 tests/          offline tests
-examples/       demo inputs and a finished sample run
+examples/       demo inputs and two finished runs (local, cloud)
 docs/           this document, the study guide, API key guide
 render.yaml, Dockerfile, docker-compose.yml, .github/workflows/
 \end{lstlisting}
