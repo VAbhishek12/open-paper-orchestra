@@ -1,0 +1,67 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "label": "Input",
+      "group": "input"
+    },
+    {
+      "id": "router",
+      "label": "Router",
+      "group": "module"
+    },
+    {
+      "id": "experts",
+      "label": "Experts",
+      "group": "module"
+    },
+    {
+      "id": "output",
+      "label": "Output",
+      "group": "output"
+    },
+    {
+      "id": "loss",
+      "label": "Loss",
+      "group": "loss"
+    },
+    {
+      "id": "balancing",
+      "label": "Balancing",
+      "group": "loss"
+    }
+  ],
+  "edges": [
+    [
+      "input",
+      "router",
+      "router"
+    ],
+    [
+      "router",
+      "experts",
+      "select"
+    ],
+    [
+      "experts",
+      "output",
+      "update"
+    ],
+    [
+      "output",
+      "loss",
+      "output"
+    ],
+    [
+      "loss",
+      "balancing",
+      "loss"
+    ],
+    [
+      "balancing",
+      "experts",
+      "balance"
+    ]
+  ],
+  "direction": "LR"
+}

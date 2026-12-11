@@ -1,0 +1,217 @@
+% =====================================================================
+\section{LangGraph: Running Agents as a Graph}
+
+\subsection{Why a graph?}
+Once you have several agents, you need code that decides who runs when, what each one gets, and what happens when
+something fails or needs a person. You could write this with plain \code{if} statements and loops. A graph
+framework gives you a few things for free:
+\begin{itemize}
+\item a clear picture of the flow that you can draw and show (the dashboard's \emph{How it works} page is generated
+from the real graph);
+\item parallel steps that wait for each other correctly;
+\item loops with conditions;
+\item \textbf{checkpoints}: the state is saved after every step, so a run can pause and continue later;
+\item \textbf{interrupts}: pause for a human and continue with their answer.
+\end{itemize}
+
+LangGraph is one such framework, from the LangChain team. Others are CrewAI, AutoGen, the OpenAI Agents SDK, Google
+ADK and Pydantic AI. The ideas in this chapter carry over to all of them.
+
+\subsection{The four ideas}
+\begin{enumerate}
+\item \textbf{State}: one shared dictionary that moves through the graph. You declare its keys with a
+\code{TypedDict}.
+\item \textbf{Nodes}: normal Python functions. Each gets the current state and returns only the keys it wants to
+change.
+\item \textbf{Edges}: arrows between nodes. A normal edge always goes to the same next node. A \emph{conditional} edge
+calls a function that returns the name of the next node.
+\item \textbf{Reducers}: rules for combining updates to the same key. By default a new value replaces the old one. A
+reducer like \code{operator.add} appends instead, which is needed when parallel nodes or loop rounds add to a list.
+\end{enumerate}
+
+\begin{lstlisting}
+class PaperState(TypedDict, total=False):
+    plan: dict
+    figures: list
+    litres: dict
+    best: dict                                  # best draft so far
+    best_review: dict
+    history: Annotated[list, operator.add]      # reducer: each review appends its score
+    iteration: int
+    stop_reason: str
+\end{lstlisting}
+
+\subsection{The project graph}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[box, fill=black!8] (s) at (0,0) {START};
+\node[agent] (o) at (2.2,0) {outline};
+\node[user] (a) at (5.0,0) {approve\_outline\\(interrupt)};
+\node[agent] (p) at (8.2,0.9) {plotting};
+\node[agent] (l) at (8.2,-0.9) {literature};
+\node[agent] (w) at (11,0) {writing};
+\node[agent] (ri) at (11,-2.6) {review\_initial};
+\node[decision] (q1) at (7.8,-2.6) {should\\refine?};
+\node[agent] (rf) at (4.6,-2.6) {refine};
+\node[decision] (q2) at (1.4,-2.6) {compiled?};
+\node[agent] (rc) at (1.4,-4.8) {review\_candidate\\(keep or revert)};
+\node[agent] (f) at (7.8,-4.8) {finalize};
+\node[box, fill=black!8] (e) at (10.6,-4.8) {END};
+\draw[arr] (s) -- (o);
+\draw[arr] (o) -- (a);
+\draw[arr] (a) -- (p);
+\draw[arr] (a) -- (l);
+\draw[arr] (p) -- (w);
+\draw[arr] (l) -- (w);
+\draw[arr] (w) -- (ri);
+\draw[arr] (ri) -- (q1);
+\draw[arr] (q1) -- node[lbl, above]{yes} (rf);
+\draw[arr] (q1) -- node[lbl, right]{no} (f);
+\draw[arr] (rf) -- (q2);
+\draw[arr] (q2) -- node[lbl, right]{yes} (rc);
+\draw[arr] (rc.east) -- node[lbl, below, sloped]{back to the check} (q1.south west);
+\draw[arr] (q2.west) -- ++(-0.9,0) |- (0.5,-6.1) -| node[lbl, pos=0.25, below]{no: did not compile, stop} (f.south);
+\draw[arr] (f) -- (e);
+\end{tikzpicture}
+\caption{The real graph in \code{orchestra/graph.py}. ``should refine?'' says no when the round limit is reached,
+when the reviewer lists no weaknesses, or when a stop reason is set (for example a rejected revision).}
+\label{fig:lg}
+\end{figure}
+
+\begin{lstlisting}
+g = StateGraph(PaperState)
+g.add_node("outline", node("outline", orch.step_outline))
+# ... one add_node per step ...
+g.add_edge(START, "outline")
+g.add_edge("outline", "approve_outline")
+g.add_edge("approve_outline", "plotting")          # fan-out: both start together
+g.add_edge("approve_outline", "literature")
+g.add_edge(["plotting", "literature"], "writing")  # fan-in: waits for both
+g.add_edge("writing", "review_initial")
+g.add_conditional_edges("review_initial", should_refine, ["refine", "finalize"])
+g.add_conditional_edges("refine", compiled, ["review_candidate", "finalize"])
+g.add_conditional_edges("review_candidate", should_refine, ["refine", "finalize"])
+g.add_edge("finalize", END)
+graph = g.compile(checkpointer=MemorySaver())
+\end{lstlisting}
+
+\subsection{Parallel steps (fan-out and fan-in)}
+Two edges out of \code{approve\_outline} make \code{plotting} and \code{literature} run in the same ``super-step'',
+at the same time. The list form \code{add\_edge(["plotting", "literature"], "writing")} tells LangGraph to wait for
+both before \code{writing} runs. Each parallel node must write \emph{different} keys (\code{figures} and
+\code{litres}), or use a reducer, otherwise LangGraph raises an error because it cannot tell which update wins.
+
+\begin{pitfall}
+Parallel nodes run in threads. Anything shared between them must be thread-safe. In this project matplotlib is not
+thread-safe, so drawing is wrapped in a lock (\code{\_MPL\_LOCK}), the token tracker uses a lock, and the ``current
+stage'' name is kept per thread (\code{threading.local}) so log lines are tagged with the right agent.
+\end{pitfall}
+
+\subsection{Conditional edges and loops}
+A conditional edge is how you make a loop with an exit:
+\begin{lstlisting}
+def should_refine(state) -> str:
+    if state.get("stop_reason"):                                       return "finalize"
+    if state.get("iteration", 0) >= cfg.get("refine_iterations", 3):  return "finalize"
+    if not state["best_review"].get("weaknesses"):                      return "finalize"
+    return "refine"
+\end{lstlisting}
+Every loop needs at least one exit that is \emph{guaranteed} to happen (here the round limit). LangGraph also has a
+\code{recursion\_limit} on the total number of steps as a final safety net; this project sets it to 60.
+
+\subsection{Checkpoints}
+A \textbf{checkpointer} saves the state after each step, keyed by a \code{thread\_id}. \code{MemorySaver} keeps it in
+memory; \code{SqliteSaver} or \code{PostgresSaver} keep it on disk or in a database, so a run can survive a restart.
+Because checkpoints store the state, the state must hold only plain data (dicts, lists, strings). Heavy objects like
+model clients live outside the state, on the \code{PaperOrchestra} object.
+
+\begin{project}
+This project also caches each step's \emph{result} as a JSON file in the run folder (\code{outline.json},
+\code{figures.json}, \code{literature.json}, \code{draft\_v0.json}, \code{reviews/review\_v0.json} and so on). With
+\code{--resume}, a step whose file exists is loaded instead of being run again. This is a simple and robust way to
+continue after a crash, and it also makes every intermediate result easy to inspect.
+\end{project}
+
+\subsection{Human approval with interrupt}
+\begin{lstlisting}
+def approve_outline(state):
+    if not cfg.get("approve_outline"):
+        return {}
+    edited = interrupt({"type": "outline_approval", "outline": state["plan"]})  # pauses here
+    plan = edited if isinstance(edited, dict) and edited.get("title") else state["plan"]
+    return {"plan": plan}
+
+result = graph.invoke({"history": []}, config)
+while result.get("__interrupt__"):                         # graph is paused
+    outline = result["__interrupt__"][0].value["outline"]
+    answer = approver(outline)                             # wait for the person
+    result = graph.invoke(Command(resume=answer), config)  # continue with their answer
+\end{lstlisting}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[agent] (g) at (0,0) {Graph runs\\outline};
+\node[warn] (i) at (3.4,0) {interrupt():\\state saved,\\graph stops};
+\node[box] (s) at (6.9,0) {Server sets job to\\``awaiting approval''};
+\node[user] (u) at (10.4,0) {Person edits\\or approves\\in dashboard};
+\node[agent] (r) at (10.4,-2.2) {Command(resume=\\edited outline)};
+\node[agent] (c) at (6.9,-2.2) {Node continues;\\interrupt() returns\\the answer};
+\node[agent] (n) at (3.4,-2.2) {plotting +\\literature};
+\draw[arr] (g) -- (i);
+\draw[arr] (i) -- (s);
+\draw[arr] (s) -- (u);
+\draw[arr] (u) -- (r);
+\draw[arr] (r) -- (c);
+\draw[arr] (c) -- (n);
+\end{tikzpicture}
+\caption{How a pause for approval works across the graph, the server and the browser.}
+\end{figure}
+
+One detail that surprises people: when the graph resumes, the interrupted node runs again \emph{from the start}, and
+this time \code{interrupt()} returns the person's answer instead of pausing. So code before the \code{interrupt()}
+call should be safe to run twice.
+
+\begin{pitfall}
+LangGraph pauses by raising a special exception inside the node. If you wrap nodes with error handling (as this
+project does for timing), make sure that exception is not recorded as a failure. \code{metrics.py} marks it as
+``paused''. The first version showed every approval as a red error on the dashboard.
+\end{pitfall}
+
+\subsection{Wrapping nodes for monitoring}
+Every node in this project is wrapped by a small function that sets the current stage name and times the step:
+\begin{lstlisting}
+def node(name, fn):
+    def wrapped(state):
+        orch.current_stage = name
+        with orch.tracker.stage(name):   # records start, end, seconds, errors
+            return fn(state) or {}
+    return wrapped
+\end{lstlisting}
+This gives per-stage timings and errors without touching the agents' code.
+
+\subsection{Testing a graph}
+Graphs are easy to test if the nodes call agents through an object you can replace. The tests in
+\code{tests/test\_graph.py} pass a fake orchestrator whose steps return fixed values, then check:
+that a better version is kept and a worse one is reverted and stops the loop; that the loop stops at the round
+limit; that the interrupt pauses and resumes with the edited outline; and that events reach the stream.
+No model and no network are needed.
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Name the four core ideas of LangGraph.
+\item What does a reducer do? Why does \code{history} need one?
+\item What goes wrong if two parallel nodes write the same key without a reducer?
+\item Why must graph state hold only plain data?
+\item When a graph resumes after \code{interrupt()}, where does the node start?
+\item How would you test the refine loop without calling any model?
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: Why LangGraph and not plain Python?} ``Plain Python would work for a straight line. I needed parallel
+branches that join, a loop with a clear exit, a pause for human approval that survives while the person thinks, and
+a diagram generated from the real code. LangGraph gives those as small, well tested pieces. I kept heavy objects out
+of the state so it can be checkpointed, and I test the graph with fake agents.''
+\end{interview}

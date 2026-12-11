@@ -1,0 +1,45 @@
+% Open PaperOrchestra - study guide (IEEE format, single column). Compile with pdfLaTeX.
+% The chapters are in guide/. Each one can be read on its own.
+\documentclass[10pt,journal,onecolumn,a4paper]{IEEEtran}
+\input{preamble.tex}
+
+\begin{document}
+\title{Study Guide: Agentic AI and Forward Deployed Engineering, Learned Through the Open PaperOrchestra Project}
+\author{Companion to the project documentation, Version 2.0 (December 2026)}
+\markboth{Study Guide: Agentic AI and FDE with Open PaperOrchestra}{Study Guide: Agentic AI and FDE with Open PaperOrchestra}
+\maketitle
+
+\begin{abstract}
+This guide starts from zero and ends at interview level. It explains how language models work, how to prompt them,
+what an agent is, how several agents work together, how LangGraph runs them, how retrieval (RAG) works, how to test,
+measure, host and secure an AI system, and what a Forward Deployed Engineer does all day. Every idea is tied to a
+real file in the Open PaperOrchestra project, so you can open the code and see it working. Each chapter has plain
+explanations, flowcharts, common mistakes, questions to test yourself and the way to say it in an interview. The last
+chapters hold a large bank of interview questions with model answers, practice stories, a resume entry and a study
+plan.
+\end{abstract}
+
+\begin{IEEEkeywords}
+agentic AI, LLM agents, multi-agent systems, LangGraph, RAG, evaluation, observability, FastAPI, deployment,
+forward deployed engineer, interview preparation.
+\end{IEEEkeywords}
+
+\tableofcontents
+\clearpage
+
+\input{guide/g01_start.tex}
+\input{guide/g02_llm.tex}
+\input{guide/g03_prompting.tex}
+\input{guide/g04_agents.tex}
+\input{guide/g05_langgraph.tex}
+\input{guide/g06_rag.tex}
+\input{guide/g07_project.tex}
+\input{guide/g08_backend.tex}
+\input{guide/g09_eval.tex}
+\input{guide/g10_deploy.tex}
+\input{guide/g11_fde.tex}
+\input{guide/g12_interview.tex}
+\input{guide/g13_labs.tex}
+\input{guide/g14_code.tex}
+
+\end{document}

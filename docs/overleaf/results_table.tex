@@ -1,0 +1,14 @@
+\begin{table}[!htbp]
+\centering\small
+\caption{Measured results of finished runs}
+\label{tab:results}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llcrrrccrrrr}
+\toprule
+\textbf{Run} & \textbf{Writer model} & \textbf{Review score} & \textbf{Verified cites} & \textbf{Cited} & \textbf{Cite precision} & \textbf{RAG chunks (full texts)} & \textbf{PDF} & \textbf{Pages} & \textbf{Minutes} & \textbf{LLM calls} & \textbf{Tokens} \\
+\midrule
+sample run (with RAG) & qwen2.5:7b & 7 $\rightarrow$ 7 & 20 & 9 & 100\% & 488 (8) & yes & 7 & 37.8 & 24 & 70,913 \\
+earlier run (no RAG) & qwen2.5:7b & 7 $\rightarrow$ 7 & 20 & 10 & 92\% & -- & yes & 8 & 35.1 & 21 & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}

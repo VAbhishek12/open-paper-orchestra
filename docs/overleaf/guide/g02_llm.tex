@@ -1,0 +1,203 @@
+% =====================================================================
+\section{Language Models: What You Need to Know}
+
+\subsection{What a language model does}
+A large language model (LLM) does one thing: given some text, it predicts the next small piece of text. It does this
+again and again, adding one piece at a time, until it decides to stop or hits a length limit. Everything else, like
+answering questions, writing code or following instructions, comes from doing this one thing very well.
+
+Models are built in stages:
+\begin{enumerate}
+\item \textbf{Pre-training.} The model reads a huge amount of text and learns to predict the next piece. After this
+it knows a lot of facts and language, but it does not follow instructions well.
+\item \textbf{Instruction tuning.} It is trained on examples of questions and good answers, so it learns to follow
+requests.
+\item \textbf{Preference tuning} (RLHF, DPO and similar). People or other models rank answers, and the model is pushed
+towards the better ones. This makes it more helpful and safer.
+\item \textbf{Reasoning training} (for ``thinking'' models such as DeepSeek R1 or QwQ). The model is trained to
+write out its steps before the final answer, which helps with maths, logic and careful review.
+\end{enumerate}
+
+\begin{simple}
+An LLM is a very well read autocomplete. It does not look things up unless you give it a way to. It does not know
+what it does not know, so it can sound sure while being wrong.
+\end{simple}
+
+\subsection{Tokens}
+Models do not see letters or whole words. They see \textbf{tokens}: common words are one token, rare words are split
+into several. In English, one token is about three quarters of a word, so 1,000 tokens is roughly 750 words.
+
+Tokens matter for three reasons:
+\begin{itemize}
+\item \textbf{Limits.} Each model can only look at a fixed number of tokens at once (the \emph{context window}).
+\item \textbf{Cost.} Paid APIs charge per token, and output tokens usually cost several times more than input tokens.
+\item \textbf{Speed.} Reading the prompt is fast and happens in parallel. Writing is slow because it happens one token
+at a time. A long answer takes longer than a long prompt.
+\end{itemize}
+
+\begin{project}
+\code{orchestra/llm.py} records prompt and completion tokens for every call. \code{orchestra/metrics.py} adds them up
+per agent, so the dashboard can show which agent costs the most. The writer and refiner are always the largest,
+because they produce the longest text.
+\end{project}
+
+\subsection{The context window}
+The context window is the model's working memory: the system prompt, the conversation, any documents you paste in and
+the answer it is writing all have to fit. Common sizes today are 8k to 1M tokens. Two things to remember:
+\begin{itemize}
+\item A big window does not mean the model uses all of it well. Facts in the middle of a long prompt are often missed
+(``lost in the middle''). Put the most important parts at the start or the end.
+\item If the prompt is too long, some systems cut it silently. You get a worse answer and no error.
+\end{itemize}
+
+\begin{pitfall}
+In this project, Ollama's OpenAI-style endpoint ignored the context setting and loaded the model with 4,096 tokens.
+Long prompts were cut without any error, and the writer forgot the citation list. The fix was to call Ollama's own
+\code{/api/chat} with \code{num\_ctx} set to 16,384. The lesson: log prompt sizes and check them against the real
+context size the server reports.
+\end{pitfall}
+
+\subsection{Messages and roles}
+Chat models take a list of messages, each with a role:
+\begin{itemize}
+\item \textbf{system}: standing instructions, like ``You are a strict peer reviewer''.
+\item \textbf{user}: the request.
+\item \textbf{assistant}: earlier answers from the model.
+\item \textbf{tool}: results of tool calls (Chapter~4).
+\end{itemize}
+Almost every provider now accepts the same request shape, first made popular by OpenAI. That is why one small client
+can talk to NVIDIA NIM, OpenRouter, Groq, Gemini and Ollama:
+
+\begin{lstlisting}[language={}]
+POST https://integrate.api.nvidia.com/v1/chat/completions
+Authorization: Bearer <NVIDIA_API_KEY>
+{
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "messages": [
+    {"role": "system", "content": "You are an expert ML researcher."},
+    {"role": "user",   "content": "Write a title for ..."}
+  ],
+  "temperature": 0.7,
+  "max_tokens": 4096
+}
+\end{lstlisting}
+The reply holds the text in \code{choices[0].message.content} and the token counts in \code{usage}.
+
+\subsection{Sampling: temperature and friends}
+At each step the model gives a probability to every possible next token. Sampling settings decide how it picks one.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Sampling settings}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Setting} & \textbf{What it does} & \textbf{Use in this project} \\
+\midrule
+temperature & 0 = always pick the most likely token (steady, repeatable). Higher = more varied. & 0.0 for yes/no
+relevance choices, 0.1 for LaTeX fixes, 0.2 for figure specs, 0.3 for reviews, 0.7 for writing \\
+top\_p & Only pick from the smallest set of tokens that add up to this probability. & Left at default \\
+max\_tokens & Hard limit on the answer length. & 4,096 to 6,000 for sections, 800 for the abstract \\
+stop & Text that ends the answer early. & Not used \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{simple}
+Low temperature for jobs with one right answer (JSON, fixes, scoring). Higher temperature for jobs where variety
+helps (writing). Even at temperature 0, answers can change a little between runs, so never assume perfect
+repeatability.
+\end{simple}
+
+\subsection{Why models hallucinate}
+A model is trained to produce likely text, not true text. When it does not know a fact, the most likely text is
+still something that \emph{looks} like a fact. References are the classic case: a made-up paper title with real
+looking authors is very ``likely'' text. Ways to reduce it, all used in this project:
+\begin{enumerate}
+\item \textbf{Give the facts in the prompt} (grounding, RAG) and tell the model to use only them.
+\item \textbf{Limit the choices}: the writer can only cite keys from a verified list.
+\item \textbf{Check after}: remove any citation key not in the list, compare figures to the results log.
+\item \textbf{Allow ``I don't know''}: tell the model to write around missing information instead of inventing it.
+\end{enumerate}
+
+\subsection{Choosing a model}
+\begin{table}[!htbp]
+\centering\small
+\caption{How to choose a model for a job}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Question} & \textbf{Guide} \\
+\midrule
+How hard is the task? & Planning, writing and reviewing need strong models. Yes/no choices and formatting can use
+small, fast ones. \\
+Does it need images? & Use a vision model (Gemini Flash, Nemotron VL, Qwen VL). \\
+Does it need careful checking? & Reasoning models (DeepSeek R1, QwQ) are good critics, but slower. \\
+How long is the input? & Check the real context window, not just the advertised one. \\
+Cost and limits? & Free tiers have requests-per-minute and per-day caps. Spread roles across providers. \\
+Privacy? & Sensitive data may need a local model (Ollama) or a provider with a data agreement. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Open and closed models.} Closed models (GPT, Claude, Gemini) are used through an API only. Open-weight models
+(Llama, Qwen, DeepSeek, Mistral) can be downloaded and run yourself, or used through hosts like NVIDIA NIM, Groq and
+OpenRouter. Open models give control and privacy; the best closed models are often still stronger on hard tasks.
+
+\textbf{Model size and quantization.} A ``7B'' model has 7 billion numbers (weights). At 16-bit precision that is
+about 14 GB. \emph{Quantization} stores weights with fewer bits (for example 4-bit), so a 7B model fits in about
+4--5 GB and runs on a laptop, with a small drop in quality. Ollama does this for you.
+
+\subsection{Rate limits, errors and retries}
+Free APIs fail often. You will see:
+\begin{itemize}
+\item \textbf{429 Too Many Requests}: you hit a rate limit. Wait and try again, waiting longer each time
+(exponential backoff).
+\item \textbf{5xx errors and timeouts}: the provider is busy. Retry a few times, then move to another model.
+\item \textbf{Bad output}: the reply is not valid JSON. Ask again, or ask the model to fix it.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[agent] (c) at (0,0) {Call model};
+\node[decision] (s) at (3.4,0) {status?};
+\node[data] (ok) at (7,0) {Use reply};
+\node[tool] (w) at (3.4,-2) {Wait 3s, 6s, 12s\\then retry};
+\node[decision] (n) at (7,-2) {retries\\left?};
+\node[tool] (nx) at (10.6,-2) {Next model\\in the chain};
+\draw[arr] (c) -- (s);
+\draw[arr] (s) -- node[lbl, above]{200 + valid} (ok);
+\draw[arr] (s) -- node[lbl, right]{429 / 5xx / timeout} (w);
+\draw[arr] (w) -- (n);
+\draw[arr] (n) -- node[lbl, above]{no} (nx);
+\draw[arr] (n.south) -- ++(0,-0.5) -| node[lbl, pos=0.25, below]{yes} (c.south);
+\end{tikzpicture}
+\caption{Retry and fallback for one call.}
+\end{figure}
+
+\begin{project}
+\code{orchestra/llm.py}: \code{LLM(chain)} holds the list of \code{provider:model} strings for a role. \code{chat()}
+tries them in order and \code{chat\_json()} also checks that the reply parses as JSON. Every attempt is recorded, and
+a call that succeeds on a backup model is marked as a fallback, so you can see on the dashboard how often your first
+choice fails.
+\end{project}
+
+\subsection{Running models locally}
+Ollama downloads and runs open models with one command (\code{ollama pull qwen2.5:7b}). It serves an API on port
+11434. Local models are free and private, and work without internet, but are slower and weaker than large cloud
+models. In this project the local profile writes a full paper in about 35 to 60 minutes on a laptop.
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Why is writing 1,000 tokens slower than reading 1,000 tokens?
+\item What temperature would you use for a JSON relevance filter, and why?
+\item Give three ways to reduce made-up citations.
+\item What happens when a prompt is longer than the context window? How would you notice?
+\item What is quantization and why does it matter for laptops?
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: Why did you use several model providers?} ``Free tiers have tight rate limits and go down without notice.
+Each role has a chain of models across providers, so one failure does not stop a 40-minute job. I also log which
+model answered each call, so I can see how often the backups are used.''
+\end{interview}

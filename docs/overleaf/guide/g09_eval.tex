@@ -1,0 +1,159 @@
+% =====================================================================
+\section{Evaluation, Monitoring and Testing}
+
+\subsection{Why this matters most}
+Anyone can make an AI demo work once. The hard part, and the part employers care about, is knowing \emph{how well}
+it works, \emph{when} it breaks, \emph{what} it costs, and whether a change made it better or worse. That needs three
+things: evaluation (is the output good?), monitoring (what happened in this run?) and testing (does the code do what
+I think?).
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[agent] (c) at (0,0) {Change prompt,\\model or code};
+\node[tool] (t) at (3.6,0) {Unit tests\\(fast, offline)};
+\node[tool] (e) at (7.2,0) {Eval set\\(same inputs)};
+\node[decision] (b) at (10.6,0) {better on\\metrics?};
+\node[data] (s) at (13.6,0) {Ship +\\monitor};
+\node[warn] (r) at (10.6,-2) {Look at failures,\\fix, try again};
+\draw[arr] (c) -- (t); \draw[arr] (t) -- (e); \draw[arr] (e) -- (b);
+\draw[arr] (b) -- node[lbl, above]{yes} (s);
+\draw[arr] (b) -- node[lbl, right]{no} (r);
+\draw[arr] (r) -| (c);
+\draw[darr] (s.south) -- ++(0,-2.9) -| node[lbl, pos=0.25, below]{real failures become new eval cases} (e.south);
+\end{tikzpicture}
+\caption{The improvement loop for an AI system.}
+\end{figure}
+
+\subsection{What to measure}
+\begin{table}[!htbp]
+\centering\small
+\caption{Metric groups, with this project's examples}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Group} & \textbf{Examples} & \textbf{In this project} \\
+\midrule
+Quality & Accuracy, judge scores, human ratings & Reviewer overall and 5 sub-scores per version; gain \\
+Grounding & Citation correctness, faithfulness & Citation precision, coverage, hallucinated keys removed \\
+Reliability & Success rate, errors, retries, fallbacks & Compile rate, LaTeX fixes, failed calls, fallbacks \\
+Speed & Latency p50/p95, time per step & Seconds per call and per stage; total minutes \\
+Cost & Tokens, calls, money & Prompt and completion tokens per agent and model \\
+Retrieval & Recall@k, hits & RAG papers, full texts, chunks, queries and hits \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Percentiles}: p50 (median) is the typical time; p95 means 95\% of calls are faster than this. Averages hide
+slow outliers, and users feel the outliers. Always report p95 for latency.
+
+\subsection{Citation metrics, defined exactly}
+Let $K_\text{model}$ be the citation keys the model wrote, $K_\text{bib}$ the verified keys, and $K_\text{paper}$ the
+keys left in the final paper.
+\[
+\text{precision} = \frac{|K_\text{model} \cap K_\text{bib}|}{|K_\text{model}|}, \qquad
+\text{coverage} = \frac{|K_\text{paper}|}{|K_\text{bib}|}, \qquad
+\text{hallucinated} = |K_\text{model} \setminus K_\text{bib}|
+\]
+Precision tells you how often the writer invents keys. Coverage tells you how much of the found literature it
+actually uses. The hallucinated ones never reach the PDF because they are removed, but counting them tells you how
+careful the model is.
+
+\subsection{Telemetry: tracing every call}
+\begin{project}
+\code{orchestra/metrics.py} has a thread-safe \code{Tracker}. Every model call records role, \code{provider:model},
+seconds, success, tokens, whether the token count was estimated and whether it was a fallback. Every stage records
+start, end and status (done, error or paused). At the end:
+\begin{itemize}
+\item \code{trace.jsonl}: one JSON line per event, so you can replay a run.
+\item \code{metrics.json}: totals and per-agent summaries (calls, failures, fallbacks, tokens, p50/p95), per-stage
+times, plus \code{quality\_metrics()} computed from the files in the run folder.
+\end{itemize}
+The same events are streamed live to the dashboard.
+\end{project}
+
+In larger systems you would send this to an observability tool. LLM-specific ones include Langfuse, LangSmith,
+Arize Phoenix and Helicone; general ones use OpenTelemetry traces. The idea is the same: every request gets a trace,
+every model or tool call is a span with inputs, outputs, tokens and time.
+
+\subsection{Offline evaluation}
+An \textbf{eval set} is a fixed list of inputs (and, when possible, expected outputs or grading rules). You run it
+before and after every change and compare.
+\begin{project}
+\code{eval/run\_eval.py} has two modes:
+\begin{itemize}
+\item \code{--cases examples/demo --configs config.local.json config.json}: runs each case with each model setup and
+compares them.
+\item \code{--aggregate "runs/*" examples/sample\_run}: collects metrics from runs that already exist.
+\end{itemize}
+It writes \code{eval/results/<time>.json} and a Markdown table; the dashboard's Metrics page shows the latest one.
+\end{project}
+
+How to grade outputs, from cheapest to most trusted:
+\begin{enumerate}
+\item \textbf{Code checks}: does it parse, compile, have all sections, use only known citations? Free and exact.
+\item \textbf{Reference comparison}: compare to a known good answer (exact match, overlap scores). Good for short
+answers, weak for long writing.
+\item \textbf{LLM-as-judge}: a strong model scores with a clear rubric. Cheap and scalable, but biased
+(Chapter~7). Check it against people on a sample.
+\item \textbf{Human review}: the gold standard. Slow and costly; use it to build and check the other graders.
+\end{enumerate}
+
+\begin{pitfall}
+Judging by one demo. A single good-looking output proves nothing. Even 10--20 fixed cases, run the same way every
+time, will catch more regressions than hours of clicking around.
+\end{pitfall}
+
+\subsection{Online evaluation}
+After launch, measure with real users: thumbs up or down, edits users make to the output, how often they retry, task
+completion, A/B tests between versions. Turn real failures into new eval cases.
+
+\subsection{Testing AI code}
+The model's answers change, but the code around it should not. Test the code, not the model:
+\begin{itemize}
+\item \textbf{Pure functions} (most of the value): JSON extraction, LaTeX cleaning, table repair, BibTeX keys, title
+matching, chunking, BM25, RRF, metric formulas.
+\item \textbf{Fakes for models}: replace the model call with a function that returns a fixed answer. Test fallbacks
+by making the first model raise an error.
+\item \textbf{Fakes for agents}: test the graph's control flow with agents that return fixed values (accept, revert,
+round limit, interrupt).
+\item \textbf{API tests}: FastAPI's \code{TestClient} calls the endpoints in memory: health, run listing, file access,
+path traversal, input checks.
+\item \textbf{No network in unit tests}: monkeypatch HTTP calls. Network tests are slow and flaky.
+\end{itemize}
+
+\begin{lstlisting}
+# simplified from tests/test_units.py
+def test_llm_falls_back_to_next_model_and_tracks(monkeypatch):
+    calls = []
+    def fake_post(self, spec, *a, **k):
+        calls.append(spec)
+        if spec.startswith("groq"):
+            raise LLMError("fatal 401")              # first model fails
+        return "hello", {"prompt_tokens": 5, "completion_tokens": 1}
+    monkeypatch.setattr(LLM, "_post", fake_post)
+    llm = LLM(["groq:x", "gemini:y"], tracker=Tracker())
+    assert llm.chat("hi") == "hello" and calls == ["groq:x", "gemini:y"]
+\end{lstlisting}
+
+\subsection{Continuous integration}
+\code{.github/workflows/ci.yml} runs \code{ruff} (style and common bugs) and \code{pytest} on every push and pull
+request. A red check means do not merge. Keep the suite fast (seconds) so people actually run it.
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Name the six metric groups and one project example for each.
+\item Why report p95 latency, not just the average?
+\item Define citation precision and coverage.
+\item What goes in \code{trace.jsonl} and why is it useful?
+\item List four ways to grade outputs, cheapest first.
+\item How do you test a fallback chain without calling any API?
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: How do you know your system is any good?} ``I measure it on every run. Quality: reviewer scores per
+version. Grounding: citation precision and how many invented keys were removed. Reliability: compile rate, LaTeX
+fixes, failed calls and fallbacks. Cost and speed: tokens and p50/p95 time per agent. An eval script runs fixed
+cases across model setups so I can compare changes, and offline tests cover the code paths with fake models. I'm
+also clear about limits: the reviewer is a model, so for real claims I would add human ratings on a sample.''
+\end{interview}

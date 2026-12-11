@@ -1,0 +1,84 @@
+{
+  "overall": 7.0,
+  "scores": {
+    "soundness": 4.0,
+    "presentation": 3.0,
+    "contribution": 4.0,
+    "clarity": 3.0,
+    "related_work": 3.0
+  },
+  "weaknesses": [
+    {
+      "section": "introduction",
+      "issue": "The introduction could be more concise and clearly state the problem and the proposed solution.",
+      "suggestion": "Provide a clear and concise problem statement and highlight the key contributions more prominently."
+    },
+    {
+      "section": "related_work",
+      "issue": "The related work section is extensive but could be more focused on directly comparing RouteLoRA with existing methods.",
+      "suggestion": "Focus more on direct comparisons with LoRA, DoRA, and AdaLoRA, and discuss how RouteLoRA addresses their limitations."
+    },
+    {
+      "section": "method",
+      "issue": "The method section could benefit from more detailed explanations of the balancing loss and initialization scheme.",
+      "suggestion": "Provide more detailed derivations and explanations of the balancing loss and initialization scheme."
+    },
+    {
+      "section": "experiments",
+      "issue": "The experimental setup and results could be more detailed, including more diverse tasks and baselines.",
+      "suggestion": "Include a broader range of tasks and baselines to validate the generalizability of RouteLoRA."
+    },
+    {
+      "section": "conclusion",
+      "issue": "The conclusion could be more forward-looking, discussing potential extensions and applications.",
+      "suggestion": "Discuss potential future work, including extensions to other types of layers and architectures, and applications in federated learning."
+    }
+  ],
+  "raw": [
+    {
+      "summary": "The paper introduces RouteLoRA, a novel method for parameter-efficient fine-tuning of large language models, which addresses the underfitting issue in multi-task instruction tuning. It presents a balanced approach with a small pool of low-rank experts and a balancing loss to ensure stable routing. The experimental results show that RouteLoRA outperforms existing methods like LoRA and DoRA. However, the paper could benefit from a more comprehensive evaluation and a clearer discussion of limitations.",
+      "strengths": [
+        "Novel approach with a small pool of low-rank experts for each layer, addressing the underfitting issue in multi-task instruction tuning.",
+        "Balancing loss and zero initialization scheme ensure stable routing.",
+        "Outperforms LoRA and DoRA in multi-task instruction tuning experiments.",
+        "Efficient in terms of training speed and provides a practical solution for parameter-efficient fine-tuning."
+      ],
+      "weaknesses": [
+        {
+          "section": "introduction",
+          "issue": "The introduction could be more concise and clearly state the problem and the proposed solution.",
+          "suggestion": "Provide a clear and concise problem statement and highlight the key contributions more prominently."
+        },
+        {
+          "section": "related_work",
+          "issue": "The related work section is extensive but could be more focused on directly comparing RouteLoRA with existing methods.",
+          "suggestion": "Focus more on direct comparisons with LoRA, DoRA, and AdaLoRA, and discuss how RouteLoRA addresses their limitations."
+        },
+        {
+          "section": "method",
+          "issue": "The method section could benefit from more detailed explanations of the balancing loss and initialization scheme.",
+          "suggestion": "Provide more detailed derivations and explanations of the balancing loss and initialization scheme."
+        },
+        {
+          "section": "experiments",
+          "issue": "The experimental setup and results could be more detailed, including more diverse tasks and baselines.",
+          "suggestion": "Include a broader range of tasks and baselines to validate the generalizability of RouteLoRA."
+        },
+        {
+          "section": "conclusion",
+          "issue": "The conclusion could be more forward-looking, discussing potential extensions and applications.",
+          "suggestion": "Discuss potential future work, including extensions to other types of layers and architectures, and applications in federated learning."
+        }
+      ],
+      "scores": {
+        "soundness": 4,
+        "presentation": 3,
+        "contribution": 4,
+        "clarity": 3,
+        "related_work": 3
+      },
+      "overall": 7,
+      "decision": "accept"
+    }
+  ]
+}

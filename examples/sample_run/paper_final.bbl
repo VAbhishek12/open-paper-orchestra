@@ -1,0 +1,81 @@
+\begin{thebibliography}{9}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Anantha et~al.(2026)Anantha, Levato, and Price]{anantha2026boostlora}
+Raviteja Anantha, Nick Levato, and Layne~C. Price.
+\newblock {BoostLoRA: Growing Effective Rank by Boosting Adapters}.
+\newblock \emph{arXiv preprint arXiv:2604.27308}, 2026.
+\newblock \doi{10.48550/arxiv.2604.27308}.
+
+\bibitem[Chu et~al.(2025)Chu, Han, Hosseinalipour, and
+  Brinton]{chu2025rethinking}
+Yun-Wei Chu, Dong-Jun Han, Seyyedali Hosseinalipour, and Christopher~G.
+  Brinton.
+\newblock {Rethinking the Starting Point: Collaborative Pre-Training for
+  Federated Downstream Tasks}.
+\newblock In \emph{Proceedings of the AAAI Conference on Artificial
+  Intelligence}, 2025.
+\newblock \doi{10.1609/aaai.v39i15.33764}.
+
+\bibitem[Jeyaraj*(2026)]{jeyaraj2026parameterefficient}
+Sujata Deshmukh~Mahiba Jeyaraj*.
+\newblock {Parameter-Efficient Fine Tuning Technique In Lightweight Large
+  Language Models: A Comprehensive Review Of Architectures, Techniques,
+  Applications, Challenges And Future Directions}.
+\newblock In \emph{Zenodo (CERN European Organization for Nuclear Research)},
+  2026.
+\newblock \doi{10.5281/zenodo.21701976}.
+
+\bibitem[Tian et~al.(2024)Tian, Shi, Guo, Li, and Xu]{tian2024hydralora}
+Chunlin Tian, Zhan Shi, Zhijiang Guo, Li~Li, and Chengzhong Xu.
+\newblock {HydraLoRA: An Asymmetric LoRA Architecture for Efficient
+  Fine-Tuning}.
+\newblock In \emph{neural information processing systems}, 2024.
+\newblock \doi{10.52202/079017-0304}.
+
+\bibitem[Xin et~al.(2024)Xin, Lu, Lin, Zhou, Zhu, Wang, Liu, Han, and
+  Sun]{xin2024beyond}
+Chunlei Xin, Yaojie Lu, Hongyu Lin, Shuheng Zhou, Huijia Zhu, Weiqiang Wang,
+  Zhongyi Liu, Xianpei Han, and Le~Sun.
+\newblock {Beyond Full Fine-tuning: Harnessing the Power of LoRA for Multi-Task
+  Instruction Tuning}.
+\newblock In \emph{Language Resources and Evaluation Conference (LREC)}, 2024.
+\newblock \doi{10.63317/2vwsp22dxock}.
+
+\bibitem[Xu et~al.(2026)Xu, Xie, Qin, Tao, and Wang]{xu2026parameterefficient}
+Lingling Xu, Haoran Xie, S.~Joe Qin, Xiaohui Tao, and Fu~Lee Wang.
+\newblock {Parameter-Efficient Fine-Tuning Methods for Pretrained Language
+  Models: A Critical Review and Assessment}.
+\newblock In \emph{IEEE Transactions on Pattern Analysis and Machine
+  Intelligence}, 2026.
+\newblock \doi{10.1109/tpami.2026.3657354}.
+
+\bibitem[Zeng et~al.(2023)Zeng, Chen, Liu, Jiang, and Jia]{zeng2023mrgsm8k}
+Zhongshen Zeng, Pengguang Chen, Shu Liu, Haiyun Jiang, and Jiaya Jia.
+\newblock {MR-GSM8K: A Meta-Reasoning Benchmark for Large Language Model
+  Evaluation}.
+\newblock \emph{arXiv preprint arXiv:2312.17080}, 2023.
+\newblock \doi{10.48550/arxiv.2312.17080}.
+
+\bibitem[Zhang et~al.(2023{\natexlab{a}})Zhang, Chen, Bukharin, Karampatziakis,
+  He, Cheng, Chen, and Zhao]{zhang2023adalora}
+Qingru Zhang, Minshuo Chen, Alexander Bukharin, Nikos Karampatziakis, Pengcheng
+  He, Yu~Cheng, Weizhu Chen, and Tuo Zhao.
+\newblock {AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient
+  Fine-Tuning}.
+\newblock \emph{arXiv preprint arXiv:2303.10512}, 2023{\natexlab{a}}.
+\newblock \doi{10.48550/arxiv.2303.10512}.
+
+\bibitem[Zhang et~al.(2023{\natexlab{b}})Zhang, Cui, Cai, Huang, Fang, and
+  Bi]{zhang2023multitask}
+Yue Zhang, Leyang Cui, Deng Cai, Xinting Huang, Tao Fang, and Wei Bi.
+\newblock {Multi-Task Instruction Tuning of LLaMa for Specific Scenarios: A
+  Preliminary Study on Writing Assistance}.
+\newblock \emph{arXiv preprint arXiv:2305.13225}, 2023{\natexlab{b}}.
+\newblock \doi{10.48550/arxiv.2305.13225}.
+
+\end{thebibliography}

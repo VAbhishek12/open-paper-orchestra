@@ -1,0 +1,176 @@
+% =====================================================================
+\section{Forward Deployed Engineering}
+
+\subsection{What an FDE is}
+A Forward Deployed Engineer (FDE) is a software engineer who works directly with customers to make a product solve
+their real problem. Palantir made the role well known; today AI companies and many enterprises hire FDEs (also called
+solutions engineers, AI deployment engineers or applied AI engineers) because AI products rarely work out of the box.
+Every customer has different data, systems, rules and ideas of ``good''. Job postings for the role grew several times
+over during 2025.
+
+\begin{simple}
+A normal engineer builds the product for many customers. An FDE sits with one customer, finds out what they really
+need, builds the missing pieces quickly, gets it working in their world, and tells the product team what should be
+built for everyone.
+\end{simple}
+
+\subsection{What the job looks like}
+\begin{table}[!htbp]
+\centering\small
+\caption{A typical FDE week}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Activity} & \textbf{What it means} \\
+\midrule
+Building (about half) & Prototypes, integrations, data pipelines, agents, prompts, evals, fixes \\
+Customer time & Discovery calls, demos, workshops, answering questions, unblocking access \\
+Scoping and planning & Turning a vague wish into a clear, measurable first project \\
+Evaluation & Building test sets with the customer, measuring, reporting \\
+Writing & Design notes, status updates, runbooks, handover docs \\
+Product feedback & Telling the core team what keeps breaking or what every customer asks for \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Skills employers ask for}: strong Python and APIs; LLMs, RAG, agents and multi-agent orchestration; evals and
+observability; cloud and deployment (Docker, AWS/GCP/Azure); data work (SQL, pipelines); and, just as important,
+clear communication, owning outcomes, working with uncertainty and earning trust.
+
+\subsection{The life of a customer project}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[user] (d) at (0,0) {1. Discovery};
+\node[user] (s) at (2.9,0) {2. Scope +\\success metric};
+\node[agent] (p) at (5.9,0) {3. Prototype\\on real data};
+\node[tool] (e) at (8.9,0) {4. Eval with\\customer};
+\node[agent] (pi) at (11.8,0) {5. Pilot with\\real users};
+\node[box] (pr) at (11.8,-2) {6. Production:\\monitor, support};
+\node[data] (h) at (8.9,-2) {7. Handover +\\docs};
+\node[data] (f) at (5.9,-2) {8. Feedback\\to product};
+\draw[arr] (d) -- (s); \draw[arr] (s) -- (p); \draw[arr] (p) -- (e); \draw[arr] (e) -- (pi);
+\draw[arr] (pi) -- (pr); \draw[arr] (pr) -- (h); \draw[arr] (h) -- (f);
+\draw[darr] (e.north) -- ++(0,0.6) -| node[lbl, pos=0.25, above]{not good enough: improve and re-test} (p.north);
+\end{tikzpicture}
+\caption{The FDE delivery loop.}
+\end{figure}
+
+\subsubsection{1. Discovery: find the real problem}
+Customers often ask for a solution (``we want a chatbot''). Your job is to find the problem behind it. Good questions:
+\begin{itemize}
+\item What task takes your people the most time today? Walk me through the last time you did it.
+\item Who does it, how often, and what does a good result look like? A bad one?
+\item What data and systems are involved? Who owns them? Can we get access, and under what rules?
+\item What happens if the AI is wrong? Who checks the output?
+\item How will you decide this project worked? What number would make it worth paying for?
+\item What has been tried before, and why did it not stick?
+\end{itemize}
+
+\subsubsection{2. Scoping: pick a first win}
+Choose a use case that is valuable, doable with the data you can get, and measurable. A simple way to choose:
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[scale=0.9]
+\draw[thick,->] (0,0) -- (7,0) node[below left]{Easy to do};
+\draw[thick,->] (0,0) -- (0,4.4) node[above right]{Value to customer};
+\draw[black!30] (3.5,0) -- (3.5,4.2); \draw[black!30] (0,2.1) -- (6.8,2.1);
+\node[align=center, font=\footnotesize] at (5.2,3.2) {\textbf{Start here}\\quick win, high value};
+\node[align=center, font=\footnotesize] at (1.8,3.2) {Plan for later\\(big bets)};
+\node[align=center, font=\footnotesize] at (5.2,1.0) {Only if nearly free};
+\node[align=center, font=\footnotesize] at (1.8,1.0) {Avoid};
+\end{tikzpicture}
+\caption{Value versus effort when choosing the first project.}
+\end{figure}
+Write the scope down in one page: problem, users, inputs, outputs, what is out of scope, the success metric, the eval
+set, risks, and the date of the first demo.
+
+\subsubsection{3--4. Prototype and evaluate}
+Build the thinnest version that runs end to end on \emph{the customer's real data}, then measure it on an eval set
+you built \emph{with} them (their examples, their idea of correct). Show failures openly; customers trust people who
+show where it breaks and what the plan is.
+
+\subsubsection{5--6. Pilot and production}
+Start with a small group of real users, a feedback button, monitoring and a person checking outputs where mistakes
+are costly. Agree on what happens when it fails (fallback to the old process). Watch quality, latency, cost and usage
+every week.
+
+\subsubsection{7--8. Handover and feedback}
+Leave runbooks, dashboards and a clear owner on the customer side. Then tell the product team what you had to build
+by hand that should be in the product.
+
+\subsection{How this project shows FDE skills}
+\begin{table}[!htbp]
+\centering\small
+\caption{Map from FDE skills to project evidence}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{FDE skill} & \textbf{Evidence in this project} \\
+\midrule
+Turn a research idea into a working system & Rebuilt a Google research system end to end with free tools \\
+Work within real limits & Free tiers, rate limits, a laptop GPU; fallback chains and a local profile \\
+Integrate many systems & 6 model providers, 3 scholarly APIs, LaTeX, MCP, a web UI \\
+Grounding and trust & Verified citations, RAG with logged queries, human approval of the plan \\
+Measure, don't guess & Per-run metrics, traces, eval script, honest limits section \\
+Ship it & Docker, free hosting for backend and dashboard, CI \\
+Explain it & Dashboard that shows the agents working; documentation and this guide \\
+Debug in the field & Found a silent context cut in Ollama; fixed LaTeX table errors with code \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Customer scenarios (practise these)}
+For each, say: what you would ask, what you would do first, how you would measure it, and what risk you would flag.
+
+\textbf{1. ``Your demo was great but it is wrong 20\% of the time on our documents.''}
+Ask for 30--50 failing examples. Sort failures by cause (retrieval missed the document, document found but answer
+wrong, bad input data). Fix the biggest group first; for retrieval misses, look at cleaning, chunking and hybrid
+search. Re-run the same set and report the before and after numbers. Add a ``not sure'' path that hands hard cases
+to a person.
+
+\textbf{2. ``We can't send our data to an outside model.''}
+Ask which data, which rules (GDPR, HIPAA, contracts) and who decides. Options: a provider with a data processing
+agreement and no training on their data; a cloud region they approve; an open model hosted in their own cloud
+(this project's Ollama profile shows the same code can run fully local); removing personal data before calls.
+
+\textbf{3. ``The agent is too slow.''}
+Measure first: which step takes the time (traces, p95 per agent). Then: run independent steps in parallel, use a
+smaller model for easy steps (routing, filtering), cache repeated work, cut prompt size, stream partial results so
+users see progress.
+
+\textbf{4. ``It costs too much.''}
+Use the per-agent token report. Move cheap tasks to small models, shorten prompts, cache, limit loop rounds, and
+stop loops when the gain is small. Show cost per task next to the value of the task.
+
+\textbf{5. ``Leadership wants it live next week.''}
+Agree on a smaller scope that can be safe in a week: limited users, human review of outputs, clear fallback, a
+monitoring dashboard. Write down the risks and the follow-up plan. Do not skip the eval.
+
+\textbf{6. ``Our users don't trust it.''}
+Show sources for every answer, show the steps (like this project's live dashboard), let users correct it and see the
+correction used, start with assistive use (draft, not decide), and share the eval numbers.
+
+\textbf{7. ``The model provider changed something and quality dropped.''}
+Your eval set catches this. Pin model versions where possible, keep a fallback model, and re-run evals before
+switching. This project keeps model names in config, not code, for this reason.
+
+\textbf{8. A customer asks for a feature that only they need.}
+Understand the need behind it; solve it with configuration or a small extension if possible; if many customers ask,
+bring it to the product team with evidence.
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Explain the FDE role to a friend in two sentences.
+\item Give five discovery questions you would ask a customer.
+\item What should be on a one-page scope?
+\item Pick two scenarios above and answer them out loud in under two minutes each.
+\item Which three parts of this project best show you can do an FDE job? Why?
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: Why do you want to be an FDE?} ``I like the part of engineering where something has to work for a real
+person with real constraints. In this project the interesting problems were not the first prompt; they were free
+tier limits, a model that silently cut my prompts, LaTeX that would not compile and citations that had to be real.
+I enjoy finding those problems, fixing them quickly, measuring the result and explaining it clearly. That is the job
+of an FDE.''
+\end{interview}

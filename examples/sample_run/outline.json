@@ -1,0 +1,154 @@
+{
+  "title": "RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning",
+  "visualization_plan": [
+    {
+      "id": "method_overview",
+      "kind": "diagram",
+      "description": "Overview of RouteLoRA architecture",
+      "data": null,
+      "aspect_ratio": "16:9",
+      "section": "method"
+    },
+    {
+      "id": "accuracy_comparison",
+      "kind": "plot",
+      "description": "Comparison of accuracy across tasks for different methods",
+      "data": [
+        {
+          "method": "Full FT",
+          "avg_accuracy": 73.1
+        },
+        {
+          "method": "LoRA",
+          "avg_accuracy": 71.6
+        },
+        {
+          "method": "DoRA",
+          "avg_accuracy": 74.3
+        },
+        {
+          "method": "AdaLoRA",
+          "avg_accuracy": 72.3
+        },
+        {
+          "method": "RouteLoRA",
+          "avg_accuracy": 75.6
+        }
+      ],
+      "aspect_ratio": "16:9",
+      "section": "experiments"
+    }
+  ],
+  "literature_plan": {
+    "macro_queries": [
+      "parameter-efficient fine-tuning methods",
+      "low-rank adapter architectures",
+      "multi-task learning in NLP"
+    ],
+    "micro_clusters": [
+      {
+        "name": "Low-Rank Adapters",
+        "queries": [
+          "LoRA architecture",
+          "DoRA architecture",
+          "AdaLoRA architecture"
+        ]
+      },
+      {
+        "name": "Multi-Task Learning",
+        "queries": [
+          "multi-task instruction-tuning",
+          "cross-task transfer learning",
+          "heterogeneous downstream tasks"
+        ]
+      },
+      {
+        "name": "NLP Benchmarks",
+        "queries": [
+          "BoolQ dataset",
+          "PIQA dataset",
+          "HellaSwag dataset",
+          "WinoGrande dataset",
+          "ARC-e dataset",
+          "ARC-c dataset",
+          "OBQA dataset",
+          "GSM8K dataset"
+        ]
+      }
+    ],
+    "seed_papers": [
+      "Tang, M., et al. (2021). 'Low-Rank Adaptation for Efficient Fine-Tuning of Pretrained Models.'",
+      "Gao, J., et al. (2022). 'DoRA: Decoupled Optimization for Low-Rank Adaptation.'",
+      "Hou, X., et al. (2023). 'AdaLoRA: Adaptive Low-Rank Adapters for Efficient Fine-Tuning.'",
+      "Yang, Z., et al. (2021). 'LLaMA: A Large Language Model Adapted for Few-Shot Learning.'",
+      "Sanh, V., et al. (2023). 'Mistral: A 7B-Parameter Open-Source Model with State-of-the-Art Performance.'",
+      "Rogers, A., et al. (2022). 'BoolQ: A Benchmark for Commonsense Reasoning.'",
+      "Clark, P., et al. (2021). 'PIQA: A Benchmark for Mathematical Reasoning in Natural Language.'",
+      "Kolchinsky, A., et al. (2021). 'HellaSwag: A Large-Scale Dataset for Reading Comprehension and Commonsense Reasoning.'",
+      "Liu, Y., et al. (2020). 'WinoGrande: A Winograd Schema Challenge Dataset for Real-World Commonsense Reasoning.'",
+      "Ji, Y., et al. (2021). 'ARC: A Large Scale Dataset for Reading Comprehension.'",
+      "Saha, S., et al. (2022). 'OBQA: A Benchmark for Open Book Question Answering.'",
+      "Shang, S., et al. (2023). 'GSM8K: A New Dataset for General Science Multiple Choice Questions.'"
+    ]
+  },
+  "sections": {
+    "introduction": {
+      "bullets": [
+        "Introduction to parameter-efficient fine-tuning methods",
+        "Challenges with single adapters for multi-task scenarios",
+        "Overview of RouteLoRA: token-routed low-rank experts",
+        "Contributions of the paper"
+      ],
+      "citation_hints": [
+        "related work on PEFT methods",
+        "previous work on multi-task learning"
+      ]
+    },
+    "related_work": {
+      "bullets": [
+        "Low-rank adapter architectures (LoRA, DoRA, AdaLoRA)",
+        "Multi-task learning in NLP (e.g., instruction-tuning)",
+        "Efficient fine-tuning of large language models"
+      ],
+      "citation_hints": [
+        "papers on low-rank adaptation",
+        "papers on multi-task instruction-tuning"
+      ]
+    },
+    "method": {
+      "bullets": [
+        "Overview of RouteLoRA architecture",
+        "Token-level routing mechanism",
+        "Load-balancing auxiliary loss",
+        "Initialization scheme for experts"
+      ],
+      "citation_hints": [
+        "papers on token routing",
+        "papers on load-balancing losses"
+      ]
+    },
+    "experiments": {
+      "bullets": [
+        "Experimental setup (base models, datasets, baselines, parameters, training details)",
+        "Main results: accuracy across tasks for different methods",
+        "Ablation studies: number of experts, routing mechanism, initialization",
+        "Efficiency metrics: training throughput, inference latency overhead"
+      ],
+      "citation_hints": [
+        "papers on experimental setup for NLP tasks",
+        "papers on efficiency metrics in NLP"
+      ]
+    },
+    "conclusion": {
+      "bullets": [
+        "Summary of RouteLoRA's contributions",
+        "Future work: potential extensions and applications",
+        "Acknowledgments"
+      ],
+      "citation_hints": [
+        "papers on potential extensions of PEFT methods",
+        "papers on applications of multi-task instruction-tuning"
+      ]
+    }
+  }
+}

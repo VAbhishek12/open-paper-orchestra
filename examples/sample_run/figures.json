@@ -1,0 +1,16 @@
+[
+  {
+    "id": "method_overview",
+    "file": "method_overview.png",
+    "section": "method",
+    "caption": "This figure provides an overview of the RouteLoRA architecture, showing how input data flows through the Router and Experts modules before reaching the Output, with loss and balancing mechanisms ensuring efficient operation.",
+    "description": "Overview of RouteLoRA architecture"
+  },
+  {
+    "id": "accuracy_comparison",
+    "file": "accuracy_comparison.png",
+    "section": "experiments",
+    "caption": "The figure compares accuracy across various tasks for different methods, with RouteLoRA showing the highest performance across most tasks.",
+    "description": "Comparison of accuracy across tasks for different methods"
+  }
+]

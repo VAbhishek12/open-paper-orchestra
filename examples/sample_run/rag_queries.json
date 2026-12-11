@@ -1,0 +1,86 @@
+{
+  "mode": "bm25",
+  "queries": [
+    {
+      "query": "RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning Introduction to parameter-efficient fine-tuning methods Challenges with single adapters for multi-task scenarios Overview of RouteLoRA: token-routed low-rank experts Contributions of the paper",
+      "hits": [
+        "tian2024hydralora",
+        "xin2024beyond",
+        "tian2024hydralora",
+        "anantha2026boostlora"
+      ]
+    },
+    {
+      "query": "RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning Low-rank adapter architectures (LoRA, DoRA, AdaLoRA) Multi-task learning in NLP (e.g., instruction-tuning) Efficient fine-tuning of large language models",
+      "hits": [
+        "jeyaraj2026parameterefficient",
+        "xin2024beyond",
+        "xu2026parameterefficient",
+        "xu2026parameterefficient"
+      ]
+    },
+    {
+      "query": "RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning method Overview of RouteLoRA architecture Token-level routing mechanism Load-balancing auxiliary loss Initialization scheme for experts",
+      "hits": [
+        "tian2024hydralora",
+        "tian2024hydralora",
+        "xu2026parameterefficient",
+        "xu2026parameterefficient"
+      ]
+    },
+    {
+      "query": "RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning experiments Experimental setup (base models, datasets, baselines, parameters, training details) Main results: accuracy across tasks for different methods Ablation studies: number of experts, routing mechanism, initializatio",
+      "hits": [
+        "tian2024hydralora",
+        "tian2024hydralora",
+        "zhang2023adalora",
+        "zhang2023adalora"
+      ]
+    },
+    {
+      "query": "- The introduction could be more concise and focused on the key contributions of the paper. -> Provide a more streamlined introduction that clearly outlines the main contributions and their significance.",
+      "hits": [
+        "bai2024federated",
+        "li2025hellaswagpro",
+        "li2025hellaswagpro",
+        "xu2026parameterefficient"
+      ]
+    },
+    {
+      "query": "- The related work section is extensive but could be more critical in evaluating the strengths and weaknesses of existing methods. -> Provide a more critical evaluation of existing methods, highlighting their limitations and how RouteLoRA addresses these issues.",
+      "hits": [
+        "zeng2023mrgsm8k",
+        "li2025hellaswagpro",
+        "zeng2023mrgsm8k",
+        "xu2026parameterefficient"
+      ]
+    },
+    {
+      "query": "- The method section could benefit from more detailed explanations of the balancing loss and initialization scheme. -> Provide more detailed explanations and theoretical justifications for the balancing loss and initialization scheme.",
+      "hits": [
+        "jiang2026efficient",
+        "pilault2020conditionally",
+        "bai2024federated",
+        "bai2024federated"
+      ]
+    },
+    {
+      "query": "- The experiments could be more rigorous, with a larger number of tasks and a more diverse set of baselines. -> Include a wider range of tasks and baselines to provide a more comprehensive evaluation of the method.",
+      "hits": [
+        "pilault2020conditionally",
+        "bai2024federated",
+        "bai2024federated",
+        "tian2024hydralora"
+      ]
+    },
+    {
+      "query": "- The conclusion could be more forward-looking, discussing potential future work and applications. -> Expand the conclusion to discuss potential future work and applications, and provide a more forward-looking perspective.",
+      "hits": [
+        "bai2024federated",
+        "xu2026parameterefficient",
+        "zhang2023multitask",
+        "li2025hellaswagpro"
+      ]
+    }
+  ]
+}

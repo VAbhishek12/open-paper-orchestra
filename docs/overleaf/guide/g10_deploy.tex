@@ -1,0 +1,159 @@
+% =====================================================================
+\section{Deployment, Security and Scaling}
+
+\subsection{Docker in plain words}
+A Docker \textbf{image} is a packed box with your code, Python, libraries and system tools (here TeX Live). A
+\textbf{container} is a running copy of that box. The same image runs the same way on your laptop, on Render, on
+Google Cloud Run or on any server, which ends ``it works on my machine'' problems.
+
+\begin{lstlisting}[language={}]
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+      texlive-fonts-recommended lmodern && rm -rf /var/lib/apt/lists/*
+RUN useradd -m -u 1000 user          # do not run as root
+USER user
+WORKDIR /home/user/app
+COPY --chown=user requirements.txt .
+RUN pip install --no-cache-dir --user -r requirements.txt   # cached layer: only redone if requirements change
+COPY --chown=user . .
+HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:7860/api/health')"
+CMD ["sh", "-c", "exec python -m uvicorn server.app:app --host 0.0.0.0 --port ${PORT:-7860}"]
+\end{lstlisting}
+Points interviewers like: install requirements before copying the code so the slow layer is cached; run as a normal
+user; read the port from \code{\$PORT} because hosts set it; add a health check; keep secrets out of the image
+(\code{.dockerignore} excludes \code{.env} and \code{runs/}).
+
+\subsection{Free hosting plan}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[user] (dev) at (0,0) {You:\\git push};
+\node[box] (gh) at (3.6,0) {GitHub repo};
+\node[tool] (ci) at (7.4,1.4) {Actions: tests\\+ lint};
+\node[tool] (pg) at (7.4,0) {Actions: build\\dashboard};
+\node[box] (pages) at (11.2,0) {GitHub Pages\\(dashboard)};
+\node[box] (rd) at (7.4,-1.6) {Render builds\\Docker image};
+\node[box] (api) at (11.2,-1.6) {Render web service\\(backend)};
+\node[user] (u) at (14.4,-0.8) {Users};
+\draw[arr] (dev) -- (gh);
+\draw[arr] (gh) -- (ci); \draw[arr] (gh) -- (pg); \draw[arr] (gh) -- (rd);
+\draw[arr] (pg) -- (pages); \draw[arr] (rd) -- (api);
+\draw[arr] (u) -- (pages); \draw[arr] (pages) -- node[lbl, right]{API + SSE} (api);
+\end{tikzpicture}
+\caption{One push updates tests, the dashboard and the backend.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Free hosting options compared (check each provider's page; free tiers change)}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Host} & \textbf{Good} & \textbf{Watch out} \\
+\midrule
+Render (free web service) & No card; Docker; deploy from GitHub; \code{render.yaml} blueprint & 512 MB RAM, 0.1 CPU;
+sleeps after 15 min idle (about 1 min to wake); disk wiped on restart; 750 free hours a month per workspace \\
+GitHub Pages & Free static hosting, always on & Static files only; needs the backend elsewhere \\
+Google Cloud Run & Scales to zero, generous free requests, more CPU and RAM & Needs a billing account and card \\
+Hugging Face Spaces & Popular for AI demos & Docker Spaces now need a paid plan; static Spaces are free \\
+Vercel / Netlify & Great for static sites & Serverless time limits do not suit 40-minute jobs \\
+Your own VPS & Full control & You manage updates and security \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{pitfall}
+Free servers sleep and lose their disk. On Render, a paper written yesterday may be gone today. For a demo, ship a
+finished sample run inside the image (this project does: \code{examples/sample\_run}) and tell users to download their
+PDF. For real use, store runs in object storage (S3, R2, GCS) and job records in a database.
+\end{pitfall}
+
+\subsection{Configuration and secrets}
+Follow the twelve-factor rule: configuration comes from the environment, not the code.
+\begin{itemize}
+\item \code{.env} on your machine, environment variables on the host. \code{.env} is in \code{.gitignore}.
+\item \code{.env.example} lists every variable with no values, so others know what to set.
+\item Keys pasted by users go only into that job's memory and are cleared when it ends; they are never logged or
+written to disk.
+\item If a key leaks (pushed to GitHub, pasted in a chat, shown in a screenshot), delete it at the provider at once and
+make a new one. Bots scan GitHub for keys within minutes.
+\end{itemize}
+
+\subsection{Security checklist for an AI web app}
+\begin{table}[!htbp]
+\centering\small
+\caption{Threats and what this project does}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Threat} & \textbf{Example} & \textbf{Defence here} \\
+\midrule
+Leaked keys & Key in a commit & \code{.env} ignored; host secrets; per-job keys wiped \\
+Path traversal & \code{/files/../../.env} & Strict run ID pattern; resolved path must stay in run folder; test \\
+Huge inputs & 50 MB idea to burn tokens & Length limits on every text field \\
+Prompt injection & Instructions hidden in a retrieved PDF & Passages marked as data; writer has no tools \\
+Running model code & Plot code that deletes files & Separate process, time limit; spec renderer first (not a
+full sandbox: disable on public servers or use a locked container) \\
+Abuse and cost & Many jobs at once & One job at a time; preflight check; free tiers cap spend \\
+Cross-site calls & Another site calling your API & CORS only for \code{ALLOWED\_ORIGINS} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Not done yet, and good to mention: user accounts and per-user rate limits, an API token for the backend, and a real
+sandbox (gVisor, Firecracker, or a remote code runner) for model-written code.
+
+\subsection{System design: from demo to 1,000 users}
+A common interview question is ``How would you scale this?''. The current design is one container, jobs in memory,
+files on local disk. That is fine for a demo, not for many users.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[user] (u) at (0,0) {Users};
+\node[box] (cdn) at (2.8,0) {CDN\\dashboard};
+\node[box] (api) at (5.8,0) {API servers\\(stateless, many)};
+\node[data] (db) at (5.8,-2) {Postgres:\\jobs, users, metrics};
+\node[tool] (q) at (9.2,0) {Job queue\\(Redis / SQS)};
+\node[agent] (w) at (12.4,0) {Workers\\(scale with queue)};
+\node[data] (s3) at (12.4,-2) {Object storage:\\PDFs, figures};
+\node[tool] (gw) at (12.4,2) {LLM gateway:\\keys, limits, cache};
+\node[tool] (obs) at (9.2,-2) {Tracing +\\metrics};
+\draw[arr] (u) -- (cdn); \draw[arr] (cdn) -- (api); \draw[arr] (api) -- (q); \draw[arr] (q) -- (w);
+\draw[arr] (api) -- (db); \draw[arr] (w) -- (s3); \draw[arr] (w) -- (gw); \draw[arr] (w) -- (db);
+\draw[arr] (w) -- (obs);
+\end{tikzpicture}
+\caption{A design for many users.}
+\end{figure}
+
+\begin{enumerate}
+\item \textbf{Separate the API from the work.} API servers only accept jobs and serve results. Jobs go to a queue
+(Redis with Celery/RQ/Arq, or a cloud queue). Workers pull jobs and run the graph. Add workers when the queue grows.
+\item \textbf{Move state out of memory.} Jobs, users and metrics in Postgres; files in object storage; LangGraph
+checkpoints in Postgres (\code{PostgresSaver}) so any worker can resume any job.
+\item \textbf{Stream events through a shared channel} (Redis pub/sub), because the API server streaming to the user is
+not the worker producing the events.
+\item \textbf{LLM gateway.} One place for keys, per-provider rate limits, retries, fallbacks, caching and cost
+tracking (LiteLLM or a small service of your own).
+\item \textbf{Cache} search results and embeddings by query and paper ID; many users cite the same papers.
+\item \textbf{Limits and fairness}: per-user quotas, max concurrent jobs per user, a budget per job.
+\item \textbf{Cost estimate}: a cloud run here uses tens of thousands of tokens per agent. Measure tokens per job from
+\code{metrics.json}, multiply by price and jobs per day, and set alerts.
+\end{enumerate}
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Why copy \code{requirements.txt} before the rest of the code in a Dockerfile?
+\item What are the main limits of Render's free plan, and how does the project live with them?
+\item Where should secrets live? What do you do if one leaks?
+\item Name five threats to an AI web app and the defence for each.
+\item Draw the 1,000-user design from memory and explain each box.
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: How would you take this to production for a customer?} ``First, separate accepting jobs from running them:
+API servers in front, a queue, and workers that scale with the queue. State goes to Postgres and object storage, and
+graph checkpoints to Postgres so a crashed worker's job can resume. All model calls go through one gateway for keys,
+limits, fallbacks and cost tracking. I'd add per-user quotas, tracing on every call, alerts on error rate, p95 time
+and spend, and a real sandbox for any model-written code. Then I'd agree with the customer on the eval set and the
+numbers that mean `good enough' before rollout.''
+\end{interview}

@@ -1,0 +1,102 @@
+{
+  "created": "2026-12-11 14:36",
+  "description": "2 finished run(s). Review scores come from the built-in LLM reviewer; citation precision = share of citation keys written by the model that exist in the verified registry.",
+  "columns": [
+    {
+      "key": "run",
+      "label": "Run"
+    },
+    {
+      "key": "case",
+      "label": "Case"
+    },
+    {
+      "key": "writer",
+      "label": "Writer model"
+    },
+    {
+      "key": "score",
+      "label": "Review v0 \u2192 final",
+      "num": true
+    },
+    {
+      "key": "citations",
+      "label": "Verified cites",
+      "num": true
+    },
+    {
+      "key": "coverage",
+      "label": "Cited in text",
+      "num": true
+    },
+    {
+      "key": "precision",
+      "label": "Cite precision",
+      "num": true
+    },
+    {
+      "key": "pdf",
+      "label": "PDF",
+      "num": true
+    },
+    {
+      "key": "pages",
+      "label": "Pages",
+      "num": true
+    },
+    {
+      "key": "minutes",
+      "label": "Minutes",
+      "num": true
+    },
+    {
+      "key": "calls",
+      "label": "LLM calls",
+      "num": true
+    },
+    {
+      "key": "tokens",
+      "label": "Tokens",
+      "num": true
+    }
+  ],
+  "rows": [
+    {
+      "run": "sample_run",
+      "case": "RouteLoRA: Token-Routed Low-Rank Experts",
+      "writer": "ollama:qwen2.5:7b",
+      "score": "7 \u2192 7",
+      "score_initial": 7.0,
+      "score_final": 7.0,
+      "citations": 20,
+      "coverage": "45%",
+      "precision": "100%",
+      "pdf": "yes",
+      "pages": 7,
+      "minutes": 37.8,
+      "calls": 24,
+      "tokens": 70913
+    },
+    {
+      "run": "demo3",
+      "case": "RouteLoRA: Token-Routed Low-Rank Experts",
+      "writer": "qwen2.5:7b (ollama)",
+      "score": "7 \u2192 7",
+      "score_initial": 7.0,
+      "score_final": 7.0,
+      "citations": 20,
+      "coverage": "50%",
+      "precision": "92%",
+      "pdf": "yes",
+      "pages": 8,
+      "minutes": 35.1,
+      "calls": 21,
+      "tokens": null
+    }
+  ],
+  "summary": {
+    "runs": 2,
+    "mean_final_score": 7.0,
+    "pdf_rate": 1.0
+  }
+}

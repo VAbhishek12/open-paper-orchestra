@@ -1,0 +1,187 @@
+% =====================================================================
+\section{Inside the Project: Every Agent, Step by Step}
+This chapter walks through the code that does the real work. Read it with \code{orchestra/agents.py},
+\code{orchestra/literature.py}, \code{orchestra/figures.py} and \code{orchestra/latex.py} open.
+
+\subsection{Inputs}
+\begin{itemize}
+\item \code{idea.md}: the problem, the method and the claimed contributions.
+\item \code{experimental\_log.md}: setup, datasets, baselines and every number. This is the only source of numbers.
+\item \code{guidelines.md} (optional): the venue's rules (page limit, sections).
+\item \code{template.tex} (optional, with \code{.sty}/\code{.cls}/\code{.bst} files): the conference template. A
+default template is used if none is given.
+\item \code{figures/} (optional): your own PNG figures plus \code{captions.json}. These are kept and only captioned.
+\end{itemize}
+
+\subsection{The outline agent}
+One call to the outline model with all materials returns a JSON plan (title, figure plan, literature plan, section
+plan). The code then fills defaults and cuts the figure list to the configured maximum. The prompt asks for one method
+diagram and says plots may only use numbers from the log. Because the outline already copies the numbers into each
+figure item, the plotting agent does not need to search the log again.
+
+\subsection{The literature agent in detail}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[data] (pl) at (0,0) {Literature plan:\\queries + seed titles};
+\node[tool] (sq) at (3.6,0.9) {Search each query\\(S2 $\rightarrow$ OpenAlex $\rightarrow$ arXiv)};
+\node[tool] (vt) at (3.6,-0.9) {Verify each seed title\\(fuzzy match $\ge$ 70)};
+\node[tool] (fl) at (7.4,0) {Filters: has abstract,\\before cut-off; dedup};
+\node[agent] (rel) at (10.8,0) {Model picks relevant\\(batches of 25)};
+\node[tool] (top) at (10.8,-2.1) {Seeds first, then\\most cited; top up if\\too few};
+\node[data] (bib) at (7.4,-2.1) {citations.json\\references.bib};
+\node[tool] (rag) at (3.6,-2.6) {RAG index};
+\node[agent] (wr) at (0,-2.6) {Write Intro +\\Related Work};
+\draw[arr] (pl) -- (sq); \draw[arr] (pl) -- (vt);
+\draw[arr] (sq) -- (fl); \draw[arr] (vt) -- (fl);
+\draw[arr] (fl) -- (rel); \draw[arr] (rel) -- (top); \draw[arr] (top) -- (bib);
+\draw[arr] (bib) -- (rag); \draw[arr] (rag) -- (wr);
+\end{tikzpicture}
+\caption{Literature agent: from search plan to verified bibliography and grounded writing.}
+\end{figure}
+
+Key details:
+\begin{itemize}
+\item \textbf{Free sources with fallback.} Semantic Scholar first. Without a key its shared pool is often busy (HTTP
+429), so after repeated failures it is switched off for the run and OpenAlex is used. arXiv is the last fallback.
+Each source has its own rate limiter.
+\item \textbf{Fuzzy title matching.} Model-suggested titles are often slightly wrong. Titles are normalised (lower
+case, accents and punctuation removed) and compared with \code{difflib.SequenceMatcher}. A match needs 70/100; the
+search stops early at 90.
+\item \textbf{De-duplication} by DOI, then arXiv ID, then normalised title, because the same paper comes back from
+several queries and sources.
+\item \textbf{Relevance by the model, with a safety net.} Small models are sometimes too strict and keep almost
+nothing. If fewer than the minimum (20) are kept, the list is topped up by word overlap with the idea and results.
+\item \textbf{Stable BibTeX keys}: first author's surname + year + first long title word, with a letter added on a
+clash (\code{shazeer2017outrageously}).
+\end{itemize}
+
+\subsection{The plotting agent in detail}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[data] (sp) at (0,0) {Figure item\\from outline};
+\node[agent] (js) at (3.2,0) {Model writes\\JSON spec};
+\node[tool] (rd) at (6.4,0) {matplotlib\\renderer};
+\node[decision] (ok) at (9.4,0) {drew OK?};
+\node[agent] (cr) at (12.6,0) {Vision model\\scores image};
+\node[decision] (gd) at (12.6,-2.2) {score\\$\ge 8$?};
+\node[data] (out) at (7.6,-2.2) {PNG + caption};
+\draw[arr] (sp) -- (js); \draw[arr] (js) -- (rd); \draw[arr] (rd) -- (ok);
+\draw[arr] (ok) -- node[lbl, above]{yes} (cr);
+\draw[arr] (ok.north) -- ++(0,0.6) -| node[lbl, pos=0.25, above]{no: show error, retry (3x)} (js.north);
+\draw[arr] (cr) -- (gd);
+\draw[arr] (gd) -- node[lbl, above]{yes, or rounds used up} (out);
+\draw[arr] (gd.south) -- ++(0,-1.0) -| node[lbl, pos=0.25, below]{no: issues go back to the model} (js.south);
+\end{tikzpicture}
+\caption{Plotting agent. If the JSON route fails three times it falls back to model-written code run in a separate
+process with a 120-second limit.}
+\end{figure}
+
+\begin{itemize}
+\item Charts: \code{grouped\_bar}, \code{bar}, \code{line}, \code{scatter}, with a colour-blind safe palette and the
+proposed method highlighted. Diagrams: boxes and arrows laid out left to right from a node and edge list.
+\item The critic sees a down-scaled \code{preview} image to keep the vision call cheap.
+\item Captions are written by the writer model from the spec, so the caption matches the drawn numbers.
+\end{itemize}
+
+\subsection{The section-writing agent in detail}
+Each section is one call. Method and Experiments get the full results log, the introduction (for a consistent story),
+their figures with ready-made LaTeX blocks, the citation list and RAG evidence. If the model forgets to include a
+figure that belongs to the section, the code appends it. The abstract is written last, from the finished body, so it
+matches what the paper actually says.
+
+\subsection{The LaTeX pipeline}
+Models write ``almost LaTeX''. The pipeline turns it into something that compiles.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[data] (s) at (0,0) {Section text\\from model};
+\node[tool] (m) at (3.1,0) {Markdown to\\LaTeX};
+\node[tool] (z) at (6.2,0) {Sanitize: escape,\\drop bad cites/figs};
+\node[tool] (t) at (9.5,0) {Repair tables,\\fix column counts};
+\node[tool] (a) at (12.7,0) {Put into\\template};
+\node[tool] (c) at (12.7,-2.2) {pdflatex +\\bibtex};
+\node[decision] (ok) at (9.5,-2.2) {PDF?};
+\node[agent] (fx) at (5.4,-2.2) {Model fixes only\\the failing section};
+\node[data] (p) at (9.5,-4.1) {paper\_vN.pdf};
+\draw[arr] (s) -- (m); \draw[arr] (m) -- (z); \draw[arr] (z) -- (t); \draw[arr] (t) -- (a); \draw[arr] (a) -- (c);
+\draw[arr] (c) -- (ok); \draw[arr] (ok) -- node[lbl, right]{yes} (p);
+\draw[arr] (ok) -- node[lbl, below]{no (max 3)} (fx);
+\draw[arr] (fx.north) -- (fx.north |- z.south);
+\end{tikzpicture}
+\caption{From model text to PDF. The compiler error's line number is mapped back to the nearest section heading, so
+only that one section is sent back to the model.}
+\end{figure}
+
+Examples of what the cleaning catches: \code{**bold**} and bullet lists in Markdown; bare \code{\%} and \code{\&};
+\code{\textbackslash cite\{key\}} with a key not in the verified list (removed and counted); an
+\code{\textbackslash includegraphics} of a figure that does not exist; a duplicate section title; a table without a
+\code{tabular}; and table rows with more cells than the column spec allows (the ``Extra alignment tab'' error), which
+is fixed by widening the spec instead of asking the model.
+
+\begin{simple}
+Fix what you can with normal code first. Only send the model the problems that need judgement. Code fixes are free,
+instant and never make things worse.
+\end{simple}
+
+\subsection{The review and refine loop}
+The reviewer returns a summary, strengths, weaknesses (each tied to a section, with a suggestion), five sub-scores
+and an overall score. With more than one reviewer, scores are averaged and all weaknesses are pooled. The refiner
+groups weaknesses by section, rewrites only those sections, and rejects a rewrite shorter than half the original
+(a sign the model cut the text off).
+
+\subsubsection{LLM-as-judge: strengths and traps}
+Using a model as a reviewer is cheap and fast, and it gives useful feedback. But know its biases:
+\begin{itemize}
+\item \textbf{Self-preference}: models rate text from their own family higher. Use a different model as judge.
+\item \textbf{Length bias}: longer often scores higher whether or not it is better.
+\item \textbf{Position bias}: in A-versus-B comparisons, the first option often wins. Swap and ask again.
+\item \textbf{Low resolution}: small models give nearly the same score to everything. In our local runs the score
+often stayed at 7.
+\item \textbf{Noise}: the same paper can get different scores on different calls. Use low temperature, several
+reviewers, or several samples.
+\end{itemize}
+The accept rule (keep only if the score goes up, or ties without a net drop in sub-scores) protects against the worst
+case: a ``fix'' that makes the paper worse. It cannot make a weak judge strong.
+
+\subsection{What a run leaves behind}
+\begin{table}[!htbp]
+\centering\small
+\caption{Files in a run folder}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{File} & \textbf{Content} \\
+\midrule
+\code{outline.json} & The plan (after any human edits) \\
+\code{figures/}, \code{figures.json} & PNGs, JSON specs, captions \\
+\code{literature.json}, \code{citations.json}, \code{references.bib} & Search stats, verified papers, BibTeX \\
+\code{rag\_corpus.json}, \code{rag\_queries.json}, \code{fulltext/} & Chunks, every query with its hits, cached texts \\
+\code{draft\_vN.json}, \code{paper\_vN.tex/.pdf} & Each version of the paper \\
+\code{reviews/review\_vN.json} & Each review \\
+\code{paper\_final.tex/.pdf}, \code{draft\_final.json} & The kept version \\
+\code{summary.json}, \code{metrics.json}, \code{trace.jsonl} & Scores, telemetry, quality metrics, one line per call \\
+\code{run.log}, \code{events.jsonl} & Human-readable log and the event stream \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Why does the literature agent verify seed titles instead of trusting the model?
+\item What happens if Semantic Scholar keeps returning 429?
+\item Why does the plotting agent use a JSON spec and a fixed renderer?
+\item How is a LaTeX error traced back to a section?
+\item Name three biases of LLM judges and a fix for each.
+\item Which files would you open to debug a bad citation? A bad figure? A slow run?
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: What was the hardest bug?} ``The writer kept forgetting citation rules on long sections with the local
+model. Prompts looked fine. I logged prompt sizes and saw they were far above 4,096 tokens, but Ollama reported the
+model loaded with a 4,096 context. Its OpenAI-style endpoint ignored my context setting and cut prompts silently. I
+moved to its native API with \code{num\_ctx} 16,384 and checked the loaded context size. The lesson was to measure
+what the model actually receives, not what I think I sent.''
+\end{interview}

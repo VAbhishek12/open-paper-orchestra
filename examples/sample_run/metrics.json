@@ -1,0 +1,272 @@
+{
+  "status": "done",
+  "error": null,
+  "created": "2026-12-11 14:35:17",
+  "telemetry": {
+    "wall_seconds": 2266.1,
+    "llm_calls": 24,
+    "llm_failures": 0,
+    "fallbacks": 0,
+    "prompt_tokens": 60319,
+    "completion_tokens": 10594,
+    "tokens_estimated": false,
+    "latency_p50": 72.47,
+    "latency_p95": 241.87,
+    "per_agent": {
+      "literature": {
+        "calls": 4,
+        "failed": 0,
+        "prompt_tokens": 7550,
+        "completion_tokens": 65,
+        "latency_mean": 40.33,
+        "latency_p95": 59.52,
+        "models": [
+          "ollama:qwen2.5:7b"
+        ]
+      },
+      "outline": {
+        "calls": 1,
+        "failed": 0,
+        "prompt_tokens": 1569,
+        "completion_tokens": 1279,
+        "latency_mean": 227.97,
+        "latency_p95": 227.97,
+        "models": [
+          "ollama:qwen2.5:7b"
+        ]
+      },
+      "plot": {
+        "calls": 2,
+        "failed": 0,
+        "prompt_tokens": 2746,
+        "completion_tokens": 558,
+        "latency_mean": 47.71,
+        "latency_p95": 60.78,
+        "models": [
+          "ollama:qwen2.5:7b"
+        ]
+      },
+      "refiner": {
+        "calls": 5,
+        "failed": 0,
+        "prompt_tokens": 16939,
+        "completion_tokens": 4021,
+        "latency_mean": 172.1,
+        "latency_p95": 268.64,
+        "models": [
+          "ollama:qwen2.5:7b"
+        ]
+      },
+      "reviewer": {
+        "calls": 2,
+        "failed": 0,
+        "prompt_tokens": 8515,
+        "completion_tokens": 1101,
+        "latency_mean": 124.31,
+        "latency_p95": 130.38,
+        "models": [
+          "ollama:qwen2.5:7b"
+        ]
+      },
+      "vision": {
+        "calls": 2,
+        "failed": 0,
+        "prompt_tokens": 2309,
+        "completion_tokens": 212,
+        "latency_mean": 31.3,
+        "latency_p95": 33.61,
+        "models": [
+          "ollama:qwen3-vl:4b-instruct"
+        ]
+      },
+      "writer": {
+        "calls": 8,
+        "failed": 0,
+        "prompt_tokens": 20691,
+        "completion_tokens": 3358,
+        "latency_mean": 91.9,
+        "latency_p95": 241.87,
+        "models": [
+          "ollama:qwen2.5:7b"
+        ]
+      }
+    },
+    "stages": {
+      "outline": {
+        "seconds": 227.97,
+        "runs": 1,
+        "status": "done"
+      },
+      "approve_outline": {
+        "seconds": 0.0,
+        "runs": 1,
+        "status": "done"
+      },
+      "plotting": {
+        "seconds": 185.4,
+        "runs": 1,
+        "status": "done"
+      },
+      "literature": {
+        "seconds": 475.43,
+        "runs": 1,
+        "status": "done"
+      },
+      "writing": {
+        "seconds": 447.73,
+        "runs": 1,
+        "status": "done"
+      },
+      "review_initial": {
+        "seconds": 118.26,
+        "runs": 1,
+        "status": "done"
+      },
+      "refine": {
+        "seconds": 863.21,
+        "runs": 1,
+        "status": "done"
+      },
+      "review_candidate": {
+        "seconds": 130.38,
+        "runs": 1,
+        "status": "done"
+      },
+      "finalize": {
+        "seconds": 3.07,
+        "runs": 1,
+        "status": "done"
+      }
+    },
+    "counters": {
+      "latex_compiles": 2
+    }
+  },
+  "config": {
+    "models": {
+      "outline": [
+        "ollama:qwen2.5:7b"
+      ],
+      "literature": [
+        "ollama:qwen2.5:7b"
+      ],
+      "plot": [
+        "ollama:qwen2.5:7b"
+      ],
+      "vision": [
+        "ollama:qwen3-vl:4b-instruct"
+      ],
+      "writer": [
+        "ollama:qwen2.5:7b"
+      ],
+      "reviewer": [
+        "ollama:qwen2.5:7b"
+      ],
+      "refiner": [
+        "ollama:qwen2.5:7b"
+      ]
+    },
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "section_max_tokens": 4096,
+    "venue": "ICLR",
+    "rag": {
+      "enabled": true,
+      "fulltext_papers": 8,
+      "top_k": 4,
+      "embeddings": null
+    },
+    "cutoff_date": null,
+    "max_figures": 2,
+    "plot_critique_rounds": 1,
+    "plot_workers": 1,
+    "papers_per_query": 6,
+    "max_citations": 20,
+    "citation_coverage": 0.7,
+    "lit_workers": 3,
+    "n_reviewers": 1,
+    "review_temperature": 0.3,
+    "refine_iterations": 1,
+    "latex_fix_attempts": 2,
+    "review_max_chars": 30000
+  },
+  "quality": {
+    "citations": {
+      "queries": 17,
+      "candidates_found": 102,
+      "verified_candidates": 89,
+      "in_bibliography": 20,
+      "cited_in_paper": 9,
+      "citation_coverage": 0.45,
+      "with_abstract": 20,
+      "with_doi_or_arxiv": 19,
+      "sources": {
+        "openalex": 19,
+        "semantic_scholar": 1
+      },
+      "hallucinated_keys_removed": 0,
+      "citation_precision": 1.0
+    },
+    "rag": {
+      "enabled": true,
+      "mode": "bm25",
+      "papers_indexed": 20,
+      "papers_fulltext": 8,
+      "chunks": 488,
+      "queries": 9,
+      "papers_retrieved": 12
+    },
+    "figures": {
+      "count": 2,
+      "spec_rendered": 2,
+      "code_fallback": 0
+    },
+    "review": {
+      "history": [
+        7.0,
+        7.0
+      ],
+      "versions": [
+        {
+          "version": "v0",
+          "overall": 7.0,
+          "scores": {
+            "soundness": 4.0,
+            "presentation": 3.0,
+            "contribution": 4.0,
+            "clarity": 3.0,
+            "related_work": 4.0
+          },
+          "weaknesses": 5
+        },
+        {
+          "version": "v1",
+          "overall": 7.0,
+          "scores": {
+            "soundness": 4.0,
+            "presentation": 3.0,
+            "contribution": 4.0,
+            "clarity": 3.0,
+            "related_work": 3.0
+          },
+          "weaknesses": 5
+        }
+      ],
+      "initial": 7.0,
+      "final": 7.0,
+      "gain": 0.0,
+      "iterations": 1
+    },
+    "document": {
+      "pdf_compiled": true,
+      "pages": 7,
+      "words": 1638,
+      "tables": 1,
+      "figures_in_text": 2,
+      "equations": 0,
+      "versions_compiled": 2
+    },
+    "title": "RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning",
+    "minutes": 37.8
+  }
+}

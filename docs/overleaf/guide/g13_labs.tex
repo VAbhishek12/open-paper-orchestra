@@ -1,0 +1,88 @@
+% =====================================================================
+\section{Hands-On Labs}
+Reading is not enough. These labs make you change the real code. Each lab says what to do, what you should see and
+what it teaches. Do them in order; each takes 30 to 90 minutes. Run \code{python -m pytest -q} after every lab.
+
+\subsection{Lab 1: Call a model three ways}
+\textbf{Do:} With one free key in \code{.env}, call the same model (a) with \code{curl}, (b) with \code{requests}
+in a 10-line Python script, (c) through \code{orchestra.llm.LLM}. Print the token usage each time.
+\textbf{See:} the same request shape works for every OpenAI-compatible provider.
+\textbf{Learn:} messages, roles, temperature, usage fields.
+\begin{lstlisting}
+from orchestra.llm import LLM, load_dotenv
+load_dotenv(".env")
+llm = LLM(["gemini:gemini-flash-lite-latest", "nvidia:nvidia/nemotron-3-ultra-550b-a55b"])
+print(llm.chat("Name two famous papers on mixture-of-experts. One line each.", temperature=0))
+\end{lstlisting}
+
+\subsection{Lab 2: Break the JSON and watch it recover}
+\textbf{Do:} Call \code{chat\_json()} with a prompt that asks for a JSON object with keys \code{title} and
+\code{keywords}. Then call \code{extract\_json()} directly on these strings: a fenced block, JSON with a sentence
+before it, and broken JSON.
+\textbf{See:} which ones parse and which return \code{None}.
+\textbf{Learn:} why defensive parsing and retries are needed.
+
+\subsection{Lab 3: Build a ReAct agent from scratch}
+\textbf{Do:} Write a 40-line loop: give the model two tools (\code{search\_papers} using
+\code{orchestra.literature.search}, and \code{verify\_title}), ask it to return JSON
+\code{\{"tool": ..., "args": ...\}} or \code{\{"final": ...\}}, run the tool, append the result, repeat at most 6
+times.
+\begin{lstlisting}
+TOOLS = {"search_papers": lambda q: lit.search(q, 5), "verify_title": lit.verify_title}
+history = f"Goal: find 3 real, important papers on parameter-efficient fine-tuning.\nTools: {list(TOOLS)}"
+for step in range(6):
+    msg = llm.chat_json(history + '\nReply {"tool": name, "args": "..."} or {"final": "..."}')
+    if "final" in msg:
+        print(msg["final"]); break
+    result = TOOLS[msg["tool"]](msg["args"])
+    history += f"\nCalled {msg['tool']}({msg['args']}) -> {str(result)[:800]}"
+\end{lstlisting}
+\textbf{See:} the model choosing tools; sometimes looping or picking wrong tools.
+\textbf{Learn:} the agent loop, why limits matter, why tool output must be short.
+
+\subsection{Lab 4: A three-node LangGraph}
+\textbf{Do:} Build a graph \code{plan} $\rightarrow$ (\code{a} $\parallel$ \code{b}) $\rightarrow$ \code{join} with a
+\code{TypedDict} state, where \code{a} and \code{b} each append to a list with an \code{operator.add} reducer. Then
+remove the reducer and see the error. Add an \code{interrupt()} in \code{plan} and resume with
+\code{Command(resume=...)}.
+\textbf{Learn:} fan-out, fan-in, reducers, checkpoints, interrupts.
+
+\subsection{Lab 5: RAG over your own PDFs}
+\textbf{Do:} Put five PDFs in a folder. Read them with PyMuPDF, clean with \code{rag.clean\_fulltext}, chunk with
+\code{rag.chunk\_text}, index with \code{rag.Index}. Write ten questions and, for each, the file that holds the
+answer. Measure recall@4. Then change chunk size (100, 180, 400 words) and compare.
+\textbf{See:} recall changes with chunk size; some questions fail for every setting (look at why).
+\textbf{Learn:} retrieval is measurable, and cleaning and chunking matter.
+
+\subsection{Lab 6: Add embeddings and compare}
+\textbf{Do:} \code{ollama pull nomic-embed-text}, then build the index with
+\code{rag.make\_embedder("ollama:nomic-embed-text")}. Compare recall@4 with BM25 alone on your ten questions.
+\textbf{Learn:} when meaning search helps and when keywords win; how RRF merges them.
+
+\subsection{Lab 7: Add an MCP tool}
+\textbf{Do:} Add a tool \code{list\_runs()} to \code{orchestra/mcp\_server.py} that returns the run folders with their
+titles and scores. Add it to Claude Desktop's config and ask Claude ``which of my papers scored best?''.
+\textbf{Learn:} tool descriptions, return shapes, how clients pick tools.
+
+\subsection{Lab 8: Add a metric end to end}
+\textbf{Do:} Add ``number of figures referenced in the text'' to \code{quality\_metrics()} (count
+\code{\textbackslash ref\{fig:...\}}), show it on the Run detail page, and add a test.
+\textbf{Learn:} the path from data to metric to dashboard to test.
+
+\subsection{Lab 9: Swap the reviewer}
+\textbf{Do:} Run the same draft through three reviewer models (set \code{"reviewer"} in a config copy). Record overall
+and sub-scores, run each twice.
+\textbf{See:} how much scores differ between models and between runs of the same model.
+\textbf{Learn:} judge noise and bias, and why you need several samples or human checks.
+
+\subsection{Lab 10: Deploy}
+\textbf{Do:} Push to your GitHub, deploy the backend on Render with \code{render.yaml}, publish the dashboard to
+GitHub Pages, set \code{API\_BASE} and \code{ALLOWED\_ORIGINS}. Open the dashboard from your phone.
+\textbf{See:} the cold start after idle; CORS errors in the browser console if \code{ALLOWED\_ORIGINS} is wrong.
+\textbf{Learn:} real deployment problems and how to read them.
+
+\begin{selfcheck}
+After the labs you should be able to build, without copying, a small agent with two tools, a three-node graph with a
+parallel step and an approval pause, and a RAG index with a measured recall. If you can do that and explain it, you
+are ready for most agentic AI interviews.
+\end{selfcheck}

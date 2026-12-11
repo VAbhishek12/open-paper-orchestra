@@ -1,0 +1,71 @@
+% Shared setup for both documents. IEEE format, one column. Compile with pdfLaTeX.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!60!black]{hyperref}
+
+\renewcommand{\arraystretch}{1.18}
+\setlength{\emergencystretch}{2em}
+\setlist{itemsep=2pt, topsep=4pt}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\input{metrics_macros.tex}  % numbers from real runs, written by docs/make_results_table.py
+
+% ---------- code listings
+\definecolor{codebg}{HTML}{F6F8FA}
+\lstset{basicstyle=\ttfamily\footnotesize, backgroundcolor=\color{codebg}, frame=single, rulecolor=\color{gray!40},
+  columns=fullflexible, keepspaces=true, breaklines=true, showstringspaces=false, xleftmargin=4pt, xrightmargin=4pt,
+  keywordstyle=\color{blue!70!black}\bfseries, commentstyle=\color{gray}, stringstyle=\color{teal!70!black},
+  language=Python, upquote=true}
+
+% ---------- boxes
+\newtcolorbox{project}{colback=blue!3, colframe=blue!45, boxrule=0.5pt, arc=2pt, left=6pt, right=6pt, top=3pt,
+  bottom=3pt, fontupper=\small, title={In this project}, fonttitle=\small\bfseries, coltitle=black, colbacktitle=blue!12}
+\newtcolorbox{selfcheck}{colback=green!3, colframe=green!50!black, boxrule=0.5pt, arc=2pt, left=6pt, right=6pt,
+  top=3pt, bottom=3pt, fontupper=\small, title={Check yourself}, fonttitle=\small\bfseries, coltitle=black,
+  colbacktitle=green!10}
+\newtcolorbox{pitfall}{colback=orange!4, colframe=orange!70!black, boxrule=0.5pt, arc=2pt, left=6pt, right=6pt,
+  top=3pt, bottom=3pt, fontupper=\small, title={Common mistake}, fonttitle=\small\bfseries, coltitle=black,
+  colbacktitle=orange!12}
+\newtcolorbox{interview}{colback=violet!3, colframe=violet!55, boxrule=0.5pt, arc=2pt, left=6pt, right=6pt, top=3pt,
+  bottom=3pt, fontupper=\small, title={How to say it in an interview}, fonttitle=\small\bfseries, coltitle=black,
+  colbacktitle=violet!10}
+\newtcolorbox{simple}{colback=gray!4, colframe=gray!55, boxrule=0.5pt, arc=2pt, left=6pt, right=6pt, top=3pt,
+  bottom=3pt, fontupper=\small, title={In simple words}, fonttitle=\small\bfseries, coltitle=black,
+  colbacktitle=gray!12}
+
+% ---------- flowchart styles
+\definecolor{cAgent}{HTML}{DCE8FB}
+\definecolor{cTool}{HTML}{DDF3E4}
+\definecolor{cData}{HTML}{FFF1D6}
+\definecolor{cUser}{HTML}{F3E1F7}
+\definecolor{cWarn}{HTML}{FCE0DC}
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\small},
+  box/.style={draw, rounded corners=3pt, align=center, minimum height=8mm, inner sep=4pt, fill=white},
+  agent/.style={box, fill=cAgent, draw=blue!50!black},
+  tool/.style={box, fill=cTool, draw=green!40!black},
+  data/.style={box, fill=cData, draw=orange!60!black, rounded corners=0pt},
+  user/.style={box, fill=cUser, draw=violet!60!black},
+  warn/.style={box, fill=cWarn, draw=red!50!black},
+  decision/.style={draw, diamond, aspect=2, align=center, inner sep=1pt, fill=white, font=\footnotesize},
+  arr/.style={->, thick, draw=black!70},
+  darr/.style={->, thick, dashed, draw=black!55},
+  lbl/.style={font=\footnotesize, fill=white, inner sep=1pt},
+  group/.style={draw=black!35, dashed, rounded corners=4pt, inner sep=6pt},
+}

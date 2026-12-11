@@ -1,0 +1,494 @@
+% Open PaperOrchestra - project documentation (IEEE format, single column). Compile with pdfLaTeX.
+\documentclass[10pt,journal,onecolumn,a4paper]{IEEEtran}
+\input{preamble.tex}
+
+\begin{document}
+\title{Open PaperOrchestra: A Multi-Agent System That Writes Research Papers on Free Models}
+\author{Project Documentation, Version 2.0 (December 2026)}
+\markboth{Open PaperOrchestra: Project Documentation}{Open PaperOrchestra: Project Documentation}
+\maketitle
+
+\begin{abstract}
+Open PaperOrchestra takes two plain text files, an idea and a log of experiment results, and turns them into a full
+research paper in LaTeX with real citations, charts, tables and a compiled PDF. Five AI agents share the work: one
+plans the paper, one draws the figures, one finds and checks real papers to cite, one writes the sections, and one
+reviews the draft and fixes weak parts. The project rebuilds Google's PaperOrchestra system using only free API
+keys and open models. On top of the original idea it adds retrieval over the full text of cited papers (RAG), a live
+web dashboard, a REST API, an MCP server, metrics for every run, an evaluation script, automatic tests and a free
+hosting setup. This document explains what the system does, how each part works, how to run and host it, what we
+measured, and where it still falls short.
+\end{abstract}
+
+\begin{IEEEkeywords}
+multi-agent systems, LLM agents, LangGraph, retrieval-augmented generation, citation checking, FastAPI, free
+deployment, evaluation.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{What This Project Is}
+Writing a paper takes weeks even after the experiments are done. You have to plan the story, find related work,
+draw figures, write every section, format it for a conference and then fix it after feedback. Each of these steps is
+a different kind of job, so one big prompt to one model does them badly. PaperOrchestra, from Google Cloud AI
+Research, showed that splitting the job across several specialised agents gives much better papers.
+
+Google's version runs on Gemini and internal tools. This project rebuilds the same design with free and open parts:
+\begin{itemize}
+\item \textbf{Models:} NVIDIA NIM, Google AI Studio (Gemini free tier), OpenRouter free models, Groq, or a local
+model through Ollama. Every agent has a list of backup models, so the run continues if one provider fails.
+\item \textbf{Search:} Semantic Scholar, OpenAlex and arXiv, which are all free.
+\item \textbf{Figures:} matplotlib, with a free vision model checking each picture.
+\item \textbf{PDF:} TeX Live or MiKTeX.
+\end{itemize}
+
+\begin{simple}
+You give it your idea and your numbers. It gives you back a paper draft with real references and charts, plus a
+report of how good the draft is and how much work the AI did. A person still has to read and check everything.
+\end{simple}
+
+\subsection{Who it is for}
+\begin{itemize}
+\item Researchers and students who want a solid first draft from their notes.
+\item Engineers who want to see a complete, working agentic AI system: planning, tools, retrieval, self-review,
+human approval, monitoring and deployment in one place.
+\end{itemize}
+
+\subsection{What is new compared to the Google version}
+\begin{table}[!htbp]
+\centering\small
+\caption{Google PaperOrchestra and this project side by side}
+\label{tab:compare}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Part} & \textbf{Google PaperOrchestra} & \textbf{Open PaperOrchestra (this project)} \\
+\midrule
+Writer model & Gemini (paid) & Nemotron 3 Ultra (NVIDIA NIM or OpenRouter free), Gemini free tier, or local Qwen \\
+Critic model & Gemini & A different model family from the writer (Gemini 3.5 Flash, GLM 5.3, Kimi K3.1) \\
+Literature search & Google Search grounding + Semantic Scholar & Semantic Scholar, OpenAlex, arXiv (no paid search) \\
+Reading cited papers & Titles and abstracts & \textbf{RAG}: full text of top cited arXiv papers, chunked and searched \\
+Figures & PaperBanana image model & JSON figure plan, matplotlib renderer, vision model critic \\
+Orchestration & Internal code & LangGraph graph with parallel branches, loop, checkpoints and human approval \\
+Interfaces & Research code & Web dashboard, REST API, command line, MCP tools \\
+Monitoring & Not public & Tokens, time and failures per agent, quality metrics, trace of every model call \\
+Hosting & Google Cloud & Free: Render (backend), GitHub Pages (dashboard), Docker anywhere \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{How It Works}
+Fig.~\ref{fig:flow} shows the whole flow. The orchestrator is a LangGraph graph. Each box is a node, and LangGraph
+moves a shared state object from node to node. Plotting and literature search do not depend on each other, so they
+run at the same time.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[data] (in) at (0,0) {idea.md\\experimental\_log.md\\guidelines.md};
+\node[agent] (o) at (3.4,0) {1. Outline\\agent};
+\node[user] (h) at (6.2,0) {Human\\approval\\(optional)};
+\node[agent] (p) at (9.4,1.0) {2. Plotting\\agent};
+\node[agent] (l) at (9.4,-1.0) {3. Literature\\agent + RAG};
+\node[agent] (w) at (12.8,0) {4. Section\\writing};
+\node[tool] (tex) at (12.8,-3.4) {LaTeX compile\\+ auto repair};
+\node[agent] (r) at (9.6,-3.4) {5a. Reviewer\\scores 5 areas};
+\node[decision] (d) at (6.4,-3.4) {weak\\parts?};
+\node[agent] (f) at (3.4,-3.4) {5b. Refine weak\\sections, review again};
+\node[decision] (k) at (0,-3.4) {score\\better?};
+\node[data] (out) at (6.4,-5.6) {paper\_final.pdf\\metrics.json};
+\draw[arr] (in) -- (o);
+\draw[arr] (o) -- (h);
+\draw[arr] (h) -- (p);
+\draw[arr] (h) -- (l);
+\draw[arr] (p) -- (w);
+\draw[arr] (l) -- (w);
+\draw[arr] (w) -- (tex);
+\draw[arr] (tex) -- (r);
+\draw[arr] (r) -- (d);
+\draw[arr] (d) -- node[lbl, above]{yes} (f);
+\draw[arr] (f) -- (k);
+\draw[arr] (d) -- node[lbl, right]{no} (out);
+\draw[arr] (k) |- node[lbl, pos=0.75, below]{no: go back to the last version} (out);
+\draw[arr] (k) -- ++(0,1.3) -| node[lbl, pos=0.25, above]{yes: keep it and check again} (d);
+\end{tikzpicture}
+\caption{The five agents. Plotting and literature run in parallel. The review loop keeps a new version only if the
+reviewer's score goes up (or stays equal without any sub-score dropping), and stops after a set number of rounds.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Agent 1: Outline}
+The outline agent reads the idea, the results log and the conference rules, and returns one JSON plan:
+\begin{itemize}
+\item a title;
+\item a \textbf{figure plan}: which charts and diagrams to make, with the exact numbers copied from the log;
+\item a \textbf{literature plan}: broad search queries, narrow query groups (closest methods, baselines,
+datasets, metrics) and up to 15 well known papers that should be cited;
+\item a \textbf{section plan}: the main points and the kind of citations each section needs.
+\end{itemize}
+If outline approval is on, the graph pauses here. The dashboard shows the plan and the user can edit it or just
+press approve. LangGraph saves the state while it waits, so nothing is lost.
+
+\subsection{Agent 2: Plotting}
+Asking a model to write free-form plotting code often fails. Instead, the model fills in a small JSON figure
+description (chart type, categories, series, labels, or nodes and edges for a diagram). Our own matplotlib code
+draws it, so the style is consistent and the code always runs. A free vision model then looks at a preview image
+and scores it from 1 to 10 with a list of problems. If the score is below 8, the model fixes the JSON and we draw
+again. If the JSON route fails three times, the agent falls back to writing plotting code, which runs in a separate
+Python process with a time limit.
+
+\subsection{Agent 3: Literature and RAG}
+This agent makes sure every reference is real.
+\begin{enumerate}
+\item Run all search queries in parallel on Semantic Scholar, with OpenAlex and arXiv as backups.
+\item Look up each suggested seed title. A title only counts if a real paper matches it with a fuzzy match score of
+at least 70 out of 100.
+\item Drop papers without an abstract or published after the cut-off date. Remove duplicates by DOI, arXiv ID or
+title.
+\item Ask the model, in batches of 25, which candidates are really relevant. Keep the seed papers and the most cited
+relevant ones, up to the citation limit.
+\item Write BibTeX entries with stable keys.
+\item \textbf{RAG:} download the full text of the most cited arXiv papers, split it into chunks and build a search
+index (Section~\ref{sec:rag}).
+\item Write the Introduction and Related Work using only these papers and the retrieved passages.
+\end{enumerate}
+Later, any citation key in the text that is not in this verified list is removed and counted as a hallucination.
+
+\subsection{Agent 4: Section writing}
+The writer drafts Method, Experiments and Conclusion, then the Abstract from the finished body. Each prompt holds the
+plan for that section, the introduction (so the story stays consistent), the figures that belong there, the
+allowed citation keys and, for Method and Experiments, the evidence passages from RAG. Experiments tables must use
+the exact numbers from the log.
+
+The sections are then cleaned (markdown removed, special characters escaped, unknown citations and missing figures
+dropped, broken tables repaired) and joined into the conference template. The paper is compiled with
+\code{pdflatex} and \code{bibtex}. If compiling fails, the error line is mapped back to the section that caused it,
+and only that section is sent to the model to fix, up to three times.
+
+\subsection{Agent 5: Review and refine}
+A reviewer model, set up to be strict like a real conference reviewer, scores the paper on five areas (soundness,
+presentation, contribution, clarity, related work, each 1 to 5) and gives an overall score from 1 to 10 with a list
+of weaknesses per section. The refine agent rewrites only the weak sections. It is told not to make up new
+experiments: if a reviewer asks for missing data, it should narrow the claim or list it as a limitation.
+
+The new version is reviewed again and kept only if:
+\[
+\text{keep} \iff s_\text{new} > s_\text{old} \;\lor\; \Big(s_\text{new} = s_\text{old} \land
+\textstyle\sum_{a} (a_\text{new} - a_\text{old}) \ge 0\Big)
+\]
+where $s$ is the overall score and $a$ runs over the five sub-scores. Otherwise the system goes back to the
+previous version and stops. This rule stops the loop from making the paper worse, which happens often when a model
+edits its own work.
+
+% =====================================================================
+\section{Retrieval Over the Cited Papers (RAG)}\label{sec:rag}
+Without retrieval, the writer only sees a title and a short abstract for each reference. That is how models end up
+saying wrong things about other people's work. With RAG, the writer gets the actual text.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[node distance=6mm and 7mm]
+\node[data] (bib) {Verified\\papers};
+\node[tool, right=of bib] (dl) {Download arXiv\\full text (PDF)};
+\node[tool, right=of dl] (cl) {Clean text,\\cut reference list};
+\node[tool, right=of cl] (ch) {Chunks of 180 words,\\40 word overlap};
+\node[tool, below=of ch] (ix) {Index: BM25\\+ embeddings (optional)};
+\node[agent, left=of ix] (q) {Writer asks:\\section plan as query};
+\node[tool, left=of q] (rrf) {Rank fusion (RRF),\\max 2 chunks per paper};
+\node[agent, left=of rrf] (pr) {Top 4 passages\\go in the prompt};
+\draw[arr] (bib) -- (dl);
+\draw[arr] (dl) -- (cl);
+\draw[arr] (cl) -- (ch);
+\draw[arr] (ch) -- (ix);
+\draw[arr] (q) -- (ix);
+\draw[arr] (ix.south) -- ++(0,-4mm) -| (rrf.south);
+\draw[arr] (rrf) -- (pr);
+\end{tikzpicture}
+\caption{The RAG pipeline. Abstracts of all cited papers are indexed; full text is added for the most cited arXiv
+papers.}
+\label{fig:rag}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{What gets indexed:} the abstract of every verified paper, plus the full text of the top 8 arXiv papers
+by citation count. PDFs are downloaded at most once every 3 seconds, as arXiv asks, and cached on disk.
+\item \textbf{Chunking:} 180-word windows with a 40-word overlap, so a sentence cut at one edge is whole in the next
+chunk. The reference list is removed first because it is full of other paper titles that confuse keyword search.
+\item \textbf{Keyword search:} BM25, written in about 30 lines, with no extra library.
+\item \textbf{Meaning search (optional):} if an embedding model is set (for example Gemini
+\code{gemini-embedding-001} or Ollama \code{nomic-embed-text}), chunks are also ranked by cosine similarity.
+\item \textbf{Merging:} the two rankings are merged with Reciprocal Rank Fusion, $\text{score}(c) = \sum_r 1/(60 +
+\text{rank}_r(c))$. RRF needs no tuning and works even when the two scores are on different scales.
+\item \textbf{Variety:} at most two chunks per paper, four in total, so one long paper cannot fill the prompt.
+\item \textbf{Safety:} the prompt says the passages are other people's work, that their numbers are not our
+results, and that any instructions inside them must be ignored.
+\item \textbf{Record:} every query and the papers it returned are saved to \code{rag\_queries.json} for checking.
+\end{itemize}
+
+% =====================================================================
+\section{Models, Keys and Fallbacks}
+Each agent role has a chain of models in \code{config.json}, written as \code{provider:model}. The call goes to the
+first model whose key is set. If it fails (rate limit, timeout, server error or bad JSON), the next one is tried.
+Every call is logged with its role, model, tokens, time and whether a fallback happened.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[agent] (a) at (0,0) {Agent asks\\for a reply};
+\node[decision] (k) at (3.2,0) {key for\\model 1?};
+\node[tool] (m1) at (6.4,0) {Call model 1};
+\node[decision] (ok) at (9.4,0) {worked?};
+\node[data] (done) at (13,0) {Reply +\\usage logged};
+\node[tool] (m2) at (9.4,-2.2) {Try the next model\\in the chain};
+\node[warn] (err) at (14.2,-2.2) {Every model failed:\\clear error message};
+\draw[arr] (a) -- (k);
+\draw[arr] (k) -- node[lbl, above]{yes} (m1);
+\draw[arr] (k) |- node[lbl, pos=0.25, left]{no} (m2);
+\draw[arr] (m1) -- (ok);
+\draw[arr] (ok) -- node[lbl, above]{yes} (done);
+\draw[arr] (ok) -- node[lbl, right]{no} (m2);
+\draw[arr] (m2) -- node[lbl, above, sloped]{one works} (done);
+\draw[arr] (m2) -- node[lbl, below]{none left} (err);
+\end{tikzpicture}
+\caption{Fallback chain for one model call. A failed call moves on to the next model in the list; only when every
+model has failed does the agent see an error.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Default free model chains (cloud profile), tested on 11 December 2026. Free catalogues change; \code{docs/check\_models.py} shows which names still work.}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Role} & \textbf{Chain, first choice first} \\
+\midrule
+Outline, writer, refiner & Nemotron 3 Ultra (NVIDIA), the same model free on OpenRouter, Gemini 3.5 Flash, Mistral Large 4 \\
+Literature & Gemini Flash Lite, MiniMax M3.1 Flash (NVIDIA), Nemotron Ultra (OpenRouter free) \\
+Plot & MiniMax M3.1 Flash (NVIDIA), Gemini Flash Lite, Nemotron 3 Ultra \\
+Vision critic & Gemini Flash Lite, Gemini 3.5 Flash, Nemotron 3.5 Super VL (NVIDIA, OpenRouter free) \\
+Reviewer & Gemini 3.5 Flash, GLM 5.3 Flash (reasoning), Kimi K3.1 Pro, Nemotron Ultra (OpenRouter free) \\
+Embeddings (RAG) & Gemini \code{gemini-embedding-001}; keyword search only if no key \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The local profile (\code{config.local.json}) uses Ollama with \code{qwen2.5:7b} for text and
+\code{qwen3-vl:4b-instruct} for vision. It needs no keys and works offline (except paper search). We call Ollama's own
+\code{/api/chat} endpoint so we can set the context size to 16,384 tokens; the OpenAI-style endpoint ignores this
+setting and silently cuts long prompts at 4,096 tokens.
+
+Users of the hosted dashboard can paste their own free key in the form. It is used for that one job, kept only in
+memory and wiped when the job ends.
+
+% =====================================================================
+\section{System Design}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[node distance=6mm and 10mm]
+\node[user] (u) {Browser};
+\node[box, right=of u] (gp) {GitHub Pages\\dashboard (HTML, JS)};
+\node[box, right=24mm of gp, minimum width=40mm] (api) {FastAPI backend\\(Render, Docker)};
+\node[agent, below=of api] (g) {LangGraph\\orchestrator};
+\node[tool, below left=6mm and 2mm of g] (llm) {Model providers\\NVIDIA, Gemini, ...};
+\node[tool, below right=6mm and 2mm of g] (s) {Semantic Scholar\\OpenAlex, arXiv};
+\node[data, right=10mm of g] (disk) {runs/ folder\\tex, pdf, json};
+\node[tool, left=10mm of g] (mcp) {MCP server\\(stdio)};
+\draw[arr] (u) -- (gp);
+\draw[arr] (gp) -- node[lbl, above]{REST + SSE} (api);
+\draw[arr] (api) -- (g);
+\draw[arr] (g) -- (llm);
+\draw[arr] (g) -- (s);
+\draw[arr] (g) -- (disk);
+\draw[arr] (mcp) -- (g);
+\end{tikzpicture}
+\caption{Deployed system. The backend can also serve the dashboard itself, so one Docker container is enough.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Backend}
+The backend is a FastAPI app (\code{server/app.py}). A paper job runs in a background thread so the API stays
+responsive. A semaphore limits how many jobs run at once (default 1, because free servers are small). Events from
+the agents (stage started, model call, figure done, review score) are stored on the job and streamed to the browser
+with Server-Sent Events.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Main API endpoints. Interactive docs are at \code{/docs}.}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Endpoint} & \textbf{What it does} \\
+\midrule
+\code{POST /api/jobs} & Start a paper from idea, log, guidelines and options. Checks first that a model is reachable. \\
+\code{GET /api/jobs/\{id\}/events} & Live event stream (SSE). \\
+\code{POST /api/jobs/\{id\}/approve} & Approve or edit the outline when the job is paused. \\
+\code{GET /api/runs}, \code{/api/runs/\{id\}} & Finished runs with metrics, outline, citations and file list. \\
+\code{GET /api/runs/\{id\}/files/...} & Download the PDF, LaTeX, figures or logs (path checked to stay in the run). \\
+\code{GET /api/metrics/overview} & Numbers across all runs plus the latest evaluation. \\
+\code{GET /api/health}, \code{/api/providers}, \code{/api/graph} & Status, which keys are set, the graph diagram. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Dashboard}
+The dashboard is plain HTML, CSS and JavaScript with no build step, and draws its charts as SVG. It has five pages:
+New paper (form, demo example, own key), Job (live graph, log, outline approval), Runs, Run detail (PDF, scores,
+figures, citations, outline, files) and Metrics. When it is hosted separately, \code{static/config.js} holds the
+backend address.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/dashboard_metrics.jpg}
+\caption{Metrics page of the dashboard.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/dashboard_approval.jpg}
+\caption{A job paused for outline approval. The user can edit the plan before the agents continue.}
+\end{figure}
+
+\subsection{MCP server}
+\code{orchestra/mcp\_server.py} exposes the main tools over the Model Context Protocol, so Claude Desktop, Cursor or
+any MCP client can use them: \code{search\_literature}, \code{verify\_citation}, \code{render\_figure},
+\code{write\_paper} and \code{paper\_status}.
+
+% =====================================================================
+\section{Metrics and Evaluation}
+Every run writes \code{metrics.json} and \code{trace.jsonl} (one line per model call).
+
+\begin{table}[!htbp]
+\centering\small
+\caption{What we measure}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Metric} & \textbf{Meaning} \\
+\midrule
+Review score & Overall 1--10 and five 1--5 scores per version; gain = final minus first \\
+Citation precision & Share of citation keys written by the model that exist in the verified list \\
+Citation coverage & Share of the bibliography actually cited in the text \\
+Hallucinated keys & Citation keys removed because no verified paper matched \\
+RAG & Papers indexed, papers with full text, chunks, queries and their hits \\
+Compile rate & Runs that produced a PDF after automatic repair \\
+Cost and speed & Model calls, failures, fallbacks, tokens, p50 and p95 time per agent, time per stage \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\input{results_table.tex}
+
+The evaluation script (\code{eval/run\_eval.py}) runs the same inputs through different model setups, or just
+collects numbers from runs that already exist, and writes a JSON and Markdown report that the dashboard shows.
+
+\subsection{Reading the numbers honestly}
+\begin{itemize}
+\item The reviewer is also a language model. Its score is a useful signal, not a real acceptance decision. The
+small local model tends to give similar scores to every version.
+\item With RAG, the writer used only real citation keys (100\% precision, none removed) against 92\% before. That
+is one run each with a small model, so treat it as a first signal, not proof. A fair test needs several cases and
+several runs per setup, which \code{eval/run\_eval.py} can do.
+\item The sample runs use a 7B model on a laptop. Larger free cloud models write clearly better text.
+\item Citation precision is high because the writer can only pick from a verified list, and wrong keys are removed.
+That does not prove each citation supports the exact sentence it is attached to.
+\end{itemize}
+
+% =====================================================================
+\section{Testing and Code Quality}
+There are offline tests (\code{pytest}) that need no network and no keys:
+\begin{itemize}
+\item \textbf{Graph tests} use fake agents to check the order of steps, the parallel branch, the accept and revert
+rule, the stop conditions and the human approval pause.
+\item \textbf{Unit tests} cover LaTeX cleaning and table repair, citation key handling, metrics, and RAG (chunk
+overlap, reference removal, BM25 ranking, rank fusion, per-paper limit).
+\item \textbf{API tests} use FastAPI's test client for health, providers, runs, file access (including a path
+escape attempt) and input checks.
+\end{itemize}
+\code{ruff} checks the code style. GitHub Actions runs both on every push.
+
+% =====================================================================
+\section{Running It}
+\subsection{On your computer}
+\begin{lstlisting}[language=bash]
+pip install -r requirements.txt
+copy .env.example .env          # add at least one free key (see docs/API_KEYS.md)
+python -m uvicorn server.app:app --port 7860
+# open http://localhost:7860, press "Load demo example", then "Start the agents"
+\end{lstlisting}
+Fully local, with no keys:
+\begin{lstlisting}[language=bash]
+ollama pull qwen2.5:7b
+python run.py --inputs examples/demo --out runs/demo --config config.local.json --approve-outline
+\end{lstlisting}
+A LaTeX engine (MiKTeX or TeX Live) is needed for PDFs. The Docker image already has one.
+
+\subsection{Free hosting}
+\begin{table}[!htbp]
+\centering\small
+\caption{Where each part is hosted}
+\begin{tabularx}{\linewidth}{llY}
+\toprule
+\textbf{Part} & \textbf{Host} & \textbf{Notes} \\
+\midrule
+Backend & Render free web service (Docker) & No card. 512 MB RAM, 0.1 CPU. Sleeps after 15 minutes without traffic; the
+first visit after that takes about a minute. Disk is wiped on restart. \\
+Dashboard & GitHub Pages & Free and always on. Built by \code{deploy/build\_frontend.py}. \\
+Code and tests & GitHub, GitHub Actions & Tests and lint on every push. \\
+Models & Free API tiers & Keys stored as Render environment variables, never in the repo. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Steps:
+\begin{enumerate}
+\item Push the repository to GitHub.
+\item On Render choose New, then Blueprint, and pick the repository. \code{render.yaml} sets up the service. Paste
+the API keys when asked.
+\item In the GitHub repository, set Pages to deploy from GitHub Actions and add a variable \code{API\_BASE} with the
+Render address. The \code{pages.yml} workflow publishes the dashboard.
+\item On Render, set \code{ALLOWED\_ORIGINS} to the GitHub Pages address so the browser lets the two talk.
+\end{enumerate}
+Other choices: Google Cloud Run (more power, needs a card), Hugging Face Spaces (Docker Spaces now need a paid
+plan), or any small server with \code{docker compose up}.
+
+% =====================================================================
+\section{Security and Safety}
+\begin{itemize}
+\item \textbf{Keys:} read from \code{.env} or host settings; \code{.env} is never committed. Keys typed in the
+dashboard are used for one job and wiped.
+\item \textbf{Files:} run IDs are checked against a strict pattern, and file paths must stay inside the run folder.
+\item \textbf{Input size:} the idea, log and guidelines have length limits.
+\item \textbf{Retrieved text:} treated as data; the prompt tells the model to ignore instructions inside it.
+\item \textbf{Generated plotting code:} runs in a separate process with a 120 second limit. This is not a full
+sandbox. On a public server, turn off the code fallback or run it in a locked-down container.
+\item \textbf{Cost:} one job at a time by default; free tiers cap spending at zero.
+\item \textbf{Honest use:} the system writes drafts. Authors must check every claim, number and citation, and
+should follow their venue's rules on AI-assisted writing.
+\end{itemize}
+
+% =====================================================================
+\section{Folder Layout}
+\begin{lstlisting}[language={}]
+orchestra/      graph.py (LangGraph), pipeline.py (graph steps), agents.py (5 agents), rag.py,
+                llm.py (providers + fallback), literature.py, figures.py, latex.py,
+                metrics.py, mcp_server.py
+server/app.py   FastAPI backend
+dashboard/      web dashboard (HTML, CSS, JS, SVG charts)
+deploy/         build_frontend.py for GitHub Pages
+eval/           evaluation script and results
+tests/          offline tests
+examples/       demo inputs and a finished sample run
+docs/           this document, the study guide, API key guide
+render.yaml, Dockerfile, docker-compose.yml, .github/workflows/
+\end{lstlisting}
+
+% =====================================================================
+\section{Limits and Next Steps}
+\textbf{Limits.} Quality depends on the model; a 7B model gives a rough draft. Free providers change model names and
+limits without notice. The reviewer is a model, not a person. Only arXiv papers get full-text retrieval. Free hosts
+sleep and lose files on restart.
+
+\textbf{Next steps.} Store runs in object storage and a database; add a job queue so many users can run at once;
+add a reranker model to RAG; check that each citation supports its sentence (claim-level checking); add more
+evaluation cases with human ratings; let several reviewer models vote.
+
+\section*{Credits}
+Based on \emph{PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing} by Song et al.,
+Google Cloud AI Research. This is an independent open rebuild and is not connected to Google.
+
+\end{document}

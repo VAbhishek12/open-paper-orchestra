@@ -1,0 +1,30 @@
+{
+  "_comment": "Fully local / offline-LLM profile using Ollama. Bigger models = much better papers (e.g. qwen2.5:32b, llama3.3:70b, qwen3-vl for vision).",
+  "models": {
+    "outline":    ["ollama:qwen2.5:7b"],
+    "literature": ["ollama:qwen2.5:7b"],
+    "plot":       ["ollama:qwen2.5:7b"],
+    "vision":     ["ollama:qwen3-vl:4b-instruct"],
+    "writer":     ["ollama:qwen2.5:7b"],
+    "reviewer":   ["ollama:qwen2.5:7b"],
+    "refiner":    ["ollama:qwen2.5:7b"]
+  },
+  "temperature": 0.7,
+  "max_tokens": 4096,
+  "section_max_tokens": 4096,
+  "venue": "ICLR",
+  "rag": {"enabled": true, "fulltext_papers": 8, "top_k": 4, "embeddings": null},
+  "cutoff_date": null,
+  "max_figures": 2,
+  "plot_critique_rounds": 1,
+  "plot_workers": 1,
+  "papers_per_query": 6,
+  "max_citations": 20,
+  "citation_coverage": 0.7,
+  "lit_workers": 3,
+  "n_reviewers": 1,
+  "review_temperature": 0.3,
+  "refine_iterations": 1,
+  "latex_fix_attempts": 2,
+  "review_max_chars": 30000
+}

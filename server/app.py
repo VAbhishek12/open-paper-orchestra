@@ -1,0 +1,381 @@
+"""FastAPI backend: run PaperOrchestra jobs, stream agent events, serve runs, metrics and the dashboard.
+
+    uvicorn server.app:app --port 7860
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import threading
+import time
+import uuid
+from pathlib import Path
+
+import requests
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from orchestra.graph import mermaid
+from orchestra.llm import LLM, PROVIDERS, load_dotenv
+from orchestra.metrics import run_metrics
+from orchestra.pipeline import ROLES, PaperOrchestra
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+RUNS_DIR = Path(os.environ.get("RUNS_DIR", ROOT / "runs")).resolve()
+RUNS_DIR.mkdir(parents=True, exist_ok=True)
+SAMPLE_DIR = ROOT / "examples" / "sample_run"
+EVAL_DIR = ROOT / "eval" / "results"
+MAX_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS", "1"))
+APPROVAL_TIMEOUT = int(os.environ.get("APPROVAL_TIMEOUT_SEC", "1800"))
+PROFILES = {"cloud": ROOT / "config.json", "local": ROOT / "config.local.json"}
+KEY_ENVS = sorted({env for _, env in PROVIDERS.values() if env})
+
+app = FastAPI(title="Open PaperOrchestra", version="1.0.0",
+              description="Multi-agent AI research-paper writer on free and open models.")
+_slots = threading.Semaphore(MAX_JOBS)
+# Set ALLOWED_ORIGINS (comma separated) when the dashboard is hosted on a different domain.
+ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+if ORIGINS:
+    app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST"],
+                       allow_headers=["Content-Type"])
+
+
+# ======================================================================= jobs
+class Job:
+    def __init__(self, jid: str, out: Path, profile: str):
+        self.id, self.out, self.profile = jid, out, profile
+        self.status = "queued"
+        self.created = time.strftime("%Y-%m-%d %H:%M:%S")
+        self.started = time.time()
+        self.finished: float | None = None
+        self.events: list[dict] = []
+        self.title = ""
+        self.error = ""
+        self.pending_outline: dict | None = None
+        self._approval = threading.Event()
+        self._approved: dict | None = None
+        self.lock = threading.Lock()
+
+    def emit(self, ev: dict) -> None:
+        with self.lock:
+            ev = {**ev, "seq": len(self.events)}
+            self.events.append(ev)
+        if ev["type"] == "outline":
+            self.title = ev.get("title") or self.title
+        with open(self.out / "events.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(ev) + "\n")
+
+    def approver(self, outline: dict) -> dict:
+        self.status, self.pending_outline = "awaiting_approval", outline
+        self.emit({"t": 0, "type": "status", "status": self.status})
+        got = self._approval.wait(APPROVAL_TIMEOUT)
+        self.status, self.pending_outline = "running", None
+        self.emit({"t": 0, "type": "status", "status": "running",
+                   "note": "approved" if got else "approval timed out; continuing with the outline"})
+        return self._approved or outline
+
+    def approve(self, outline: dict | None) -> None:
+        self._approved = outline
+        self._approval.set()
+
+    def public(self) -> dict:
+        return {"id": self.id, "status": self.status, "created": self.created, "title": self.title,
+                "profile": self.profile, "error": self.error, "events": len(self.events),
+                "elapsed": round((self.finished or time.time()) - self.started, 1),
+                "pending_outline": self.pending_outline}
+
+
+JOBS: dict[str, Job] = {}
+
+
+class JobRequest(BaseModel):
+    idea: str = Field(..., min_length=20, max_length=40_000,
+                      description="idea.md: problem, method, contributions")
+    experimental_log: str = Field(..., min_length=20, max_length=60_000,
+                                  description="experimental_log.md: setup and results")
+    guidelines: str = Field("", max_length=10_000)
+    profile: str = "cloud"
+    api_keys: dict[str, str] = Field(default_factory=dict,
+                                     description="Optional per-job keys, e.g. {'GEMINI_API_KEY': '...'}; kept in memory only")
+    max_figures: int | None = Field(None, ge=0, le=6)
+    refine_iterations: int | None = Field(None, ge=0, le=5)
+    max_citations: int | None = Field(None, ge=5, le=60)
+    n_reviewers: int | None = Field(None, ge=1, le=3)
+    cutoff_date: str | None = None
+    approve_outline: bool = False
+
+
+def _config(req: JobRequest) -> dict:
+    if req.profile not in PROFILES:
+        raise HTTPException(400, f"profile must be one of {list(PROFILES)}")
+    cfg = json.loads(PROFILES[req.profile].read_text(encoding="utf-8"))
+    for k in ("max_figures", "refine_iterations", "max_citations", "n_reviewers", "cutoff_date"):
+        v = getattr(req, k)
+        if v is not None:
+            cfg[k] = v
+    cfg["approve_outline"] = req.approve_outline
+    return cfg
+
+
+def _preflight(cfg: dict, keys: dict) -> None:
+    """Fail fast with a clear message if no model in a required role can be reached."""
+    missing = []
+    for role in ["outline", "writer", "reviewer"]:
+        chain = cfg["models"].get(role) or cfg["models"]["writer"]
+        if not LLM(chain, keys=keys).available():
+            missing.append(role)
+    if missing:
+        envs = sorted({PROVIDERS[s.partition(':')[0]][1] for r in missing
+                       for s in (cfg["models"].get(r) or []) if s.partition(':')[0] in PROVIDERS
+                       and PROVIDERS[s.partition(':')[0]][1]})
+        raise HTTPException(400, f"No model available for: {', '.join(missing)}. "
+                                 f"Add one of these API keys: {', '.join(envs) or 'n/a'}")
+
+
+def _worker(job: Job, cfg: dict, materials: dict, keys: dict) -> None:
+    with _slots:
+        job.status = "running"
+        job.emit({"t": 0, "type": "status", "status": "running"})
+
+        def log(msg):
+            with open(job.out / "run.log", "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
+        try:
+            orch = PaperOrchestra(cfg, None, job.out, log=log, emit=job.emit, keys=keys, materials=materials)
+            orch.run(approver=job.approver)
+            job.status = "done"
+        except Exception as e:  # surfaced in the UI
+            job.status, job.error = "error", str(e)[:1000]
+        finally:
+            job.finished = time.time()
+            keys.clear()  # drop per-job API keys from memory
+            job.emit({"t": 0, "type": "status", "status": job.status, "error": job.error})
+
+
+# ===================================================================== routes
+@app.get("/api/health")
+def health():
+    return {"ok": True, "jobs_running": sum(j.status in ("running", "awaiting_approval", "queued") for j in JOBS.values()),
+            "max_concurrent_jobs": MAX_JOBS}
+
+
+@app.get("/api/providers")
+def providers():
+    out = []
+    for name, (base, env) in PROVIDERS.items():
+        item = {"name": name, "key_env": env, "server_key": bool(env and os.environ.get(env))}
+        if env is None:
+            try:
+                item["reachable"] = requests.get(base.rsplit("/v1", 1)[0], timeout=1).ok
+            except requests.RequestException:
+                item["reachable"] = False
+        out.append(item)
+    profiles = {p: json.loads(f.read_text(encoding="utf-8"))["models"] for p, f in PROFILES.items()}
+    return {"providers": out, "profiles": profiles, "roles": ROLES}
+
+
+@app.get("/api/graph")
+def graph():
+    return {"mermaid": mermaid()}
+
+
+@app.get("/api/example")
+def example():
+    d = ROOT / "examples" / "demo"
+    rd = lambda n: (d / n).read_text(encoding="utf-8") if (d / n).exists() else ""
+    return {"idea": rd("idea.md"), "experimental_log": rd("experimental_log.md"),
+            "guidelines": rd("guidelines.md")}
+
+
+@app.post("/api/jobs")
+def create_job(req: JobRequest):
+    keys = {k: v.strip() for k, v in req.api_keys.items() if k in KEY_ENVS and v and v.strip()}
+    cfg = _config(req)
+    _preflight(cfg, keys)
+    jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    out = RUNS_DIR / jid
+    out.mkdir(parents=True)
+    job = Job(jid, out, req.profile)
+    JOBS[jid] = job
+    materials = {"idea.md": req.idea, "experimental_log.md": req.experimental_log,
+                 "guidelines.md": req.guidelines}
+    for name, text in materials.items():
+        if text:
+            (out / "inputs").mkdir(exist_ok=True)
+            (out / "inputs" / name).write_text(text, encoding="utf-8")
+    threading.Thread(target=_worker, args=(job, cfg, materials, keys), daemon=True).start()
+    return job.public()
+
+
+@app.get("/api/jobs")
+def list_jobs():
+    return [j.public() for j in sorted(JOBS.values(), key=lambda j: j.created, reverse=True)]
+
+
+def _job(jid: str) -> Job:
+    if jid not in JOBS:
+        raise HTTPException(404, "job not found")
+    return JOBS[jid]
+
+
+@app.get("/api/jobs/{jid}")
+def get_job(jid: str):
+    return _job(jid).public()
+
+
+class Approval(BaseModel):
+    outline: dict | None = None
+
+
+@app.post("/api/jobs/{jid}/approve")
+def approve(jid: str, body: Approval):
+    job = _job(jid)
+    if job.status != "awaiting_approval":
+        raise HTTPException(409, f"job is {job.status}, not awaiting approval")
+    job.approve(body.outline)
+    return {"ok": True}
+
+
+@app.get("/api/jobs/{jid}/events")
+async def events(jid: str, since: int = 0):
+    """Server-Sent Events stream of everything the agents do."""
+    job = _job(jid)
+
+    async def gen():
+        i = since
+        idle = 0
+        while True:
+            batch = job.events[i:]
+            for ev in batch:
+                yield f"data: {json.dumps(ev)}\n\n"
+            i += len(batch)
+            if job.status in ("done", "error") and i >= len(job.events):
+                yield "event: end\ndata: {}\n\n"
+                return
+            idle = 0 if batch else idle + 1
+            if idle and idle % 30 == 0:
+                yield ": keep-alive\n\n"
+            await asyncio.sleep(0.5)
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ------------------------------------------------------------------- runs
+def _run_dir(rid: str) -> Path:
+    if rid == "sample":
+        return SAMPLE_DIR
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", rid):
+        raise HTTPException(400, "bad run id")
+    d = RUNS_DIR / rid
+    if not d.is_dir():
+        raise HTTPException(404, "run not found")
+    return d
+
+
+def _run_card(rid: str, d: Path) -> dict:
+    m = run_metrics(d)
+    q = m.get("quality") or {}
+    t = m.get("telemetry") or {}
+    job = JOBS.get(rid)
+    return {"id": rid, "title": q.get("title") or (job.title if job else rid),
+            "status": job.status if job else m.get("status", "done" if (d / "paper_final.tex").exists() else "incomplete"),
+            "created": m.get("created") or time.strftime("%Y-%m-%d %H:%M", time.localtime(d.stat().st_mtime)),
+            "pdf": (d / "paper_final.pdf").exists(),
+            "score": (q.get("review") or {}).get("final"),
+            "citations": (q.get("citations") or {}).get("in_bibliography"),
+            "minutes": q.get("minutes") or (round(t["wall_seconds"] / 60, 1) if t.get("wall_seconds") else None),
+            "tokens": (t.get("prompt_tokens", 0) + t.get("completion_tokens", 0)) if t else None,
+            "sample": rid == "sample"}
+
+
+@app.get("/api/runs")
+def list_runs():
+    cards = []
+    if SAMPLE_DIR.exists():
+        cards.append(_run_card("sample", SAMPLE_DIR))
+    for d in sorted(RUNS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        # finished papers and live jobs; aborted partial runs are hidden
+        if d.is_dir() and ((d / "paper_final.tex").exists() or d.name in JOBS):
+            cards.append(_run_card(d.name, d))
+    return cards
+
+
+@app.get("/api/runs/{rid}")
+def get_run(rid: str):
+    d = _run_dir(rid)
+    files = sorted(str(p.relative_to(d)).replace("\\", "/") for p in d.rglob("*")
+                   if p.is_file() and p.suffix in {".pdf", ".tex", ".bib", ".json", ".png", ".log", ".jsonl"}
+                   and p.name != "rag_corpus.json"
+                   and "_preview" not in p.name)
+    outline = d / "outline.json"
+    cites = d / "citations.json"
+    return {"card": _run_card(rid, d), "metrics": run_metrics(d), "files": files,
+            "outline": json.loads(outline.read_text(encoding="utf-8")) if outline.exists() else None,
+            "citations": json.loads(cites.read_text(encoding="utf-8")) if cites.exists() else []}
+
+
+@app.get("/api/runs/{rid}/files/{path:path}")
+def run_file(rid: str, path: str):
+    d = _run_dir(rid).resolve()
+    f = (d / path).resolve()
+    if d not in f.parents or not f.is_file():
+        raise HTTPException(404, "file not found")
+    return FileResponse(f)
+
+
+@app.get("/api/metrics/overview")
+def overview():
+    """Aggregate metrics over every run plus the latest offline evaluation."""
+    runs = []
+    dirs = ([("sample", SAMPLE_DIR)] if SAMPLE_DIR.exists() else []) + \
+        [(d.name, d) for d in RUNS_DIR.iterdir() if d.is_dir() and (d / "paper_final.tex").exists()]
+    for rid, d in dirs:
+        m = run_metrics(d)
+        q, t = m.get("quality") or {}, m.get("telemetry") or {}
+        c, r, doc = q.get("citations") or {}, q.get("review") or {}, q.get("document") or {}
+        runs.append({"id": rid, "title": q.get("title"), "score_initial": r.get("initial"),
+                     "score_final": r.get("final"), "gain": r.get("gain"),
+                     "citations": c.get("in_bibliography"), "cited": c.get("cited_in_paper"),
+                     "coverage": c.get("citation_coverage"), "precision": c.get("citation_precision"),
+                     "hallucinated_removed": c.get("hallucinated_keys_removed"),
+                     "pdf": doc.get("pdf_compiled"), "pages": doc.get("pages"),
+                     "minutes": q.get("minutes"), "llm_calls": t.get("llm_calls"),
+                     "tokens": (t.get("prompt_tokens", 0) + t.get("completion_tokens", 0)) if t else None,
+                     "models": sorted({mm for a in (t.get("per_agent") or {}).values() for mm in a["models"]})})
+
+    def avg(key):
+        vals = [r[key] for r in runs if isinstance(r.get(key), (int, float))]
+        return round(sum(vals) / len(vals), 3) if vals else None
+    latest_eval = None
+    if EVAL_DIR.exists():
+        files = sorted(EVAL_DIR.glob("*.json"))
+        if files:
+            latest_eval = json.loads(files[-1].read_text(encoding="utf-8"))
+    return {"runs": runs, "count": len(runs),
+            "averages": {k: avg(k) for k in ["score_initial", "score_final", "gain", "citations",
+                                              "coverage", "precision", "pages", "minutes", "llm_calls"]},
+            "compile_rate": round(sum(1 for r in runs if r["pdf"]) / len(runs), 3) if runs else None,
+            "eval": latest_eval}
+
+
+# ----------------------------------------------------------------- static
+DASH = ROOT / "dashboard"
+
+
+@app.get("/")
+def index():
+    return FileResponse(DASH / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=DASH), name="static")
+
+
+@app.exception_handler(ValueError)
+def value_error(_, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=400)

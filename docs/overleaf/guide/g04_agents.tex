@@ -1,0 +1,217 @@
+% =====================================================================
+\section{Agents and Multi-Agent Systems}
+
+\subsection{What is an agent?}
+An \textbf{agent} is a language model that works towards a goal by taking several steps on its own. At each step it
+looks at what it knows so far, decides what to do next, does it (often by calling a tool), and looks at the result.
+It stops when the goal is met or a limit is reached.
+
+\[
+\text{Agent} = \text{model} + \text{tools} + \text{a loop} + \text{memory (state)} + \text{a goal and limits}
+\]
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[data] (g) at (0,0) {Goal +\\what we know};
+\node[agent] (t) at (3.6,0) {Model decides\\next step};
+\node[decision] (d) at (7.2,0) {done?};
+\node[tool] (a) at (7.2,-2.2) {Run a tool\\(search, code, API)};
+\node[data] (o) at (3.6,-2.2) {Add result\\to memory};
+\node[data] (f) at (10.6,0) {Final answer};
+\draw[arr] (g) -- (t);
+\draw[arr] (t) -- (d);
+\draw[arr] (d) -- node[lbl, above]{yes} (f);
+\draw[arr] (d) -- node[lbl, right]{no} (a);
+\draw[arr] (a) -- (o);
+\draw[arr] (o) -- (t);
+\end{tikzpicture}
+\caption{The basic agent loop: think, act, observe, repeat.}
+\label{fig:agentloop}
+\end{figure}
+
+\subsection{Tools and function calling}
+A \textbf{tool} is a normal function that the model may ask you to run. You describe each tool with a name, a
+description and a JSON schema for its arguments. The model does not run anything itself: it replies with a request
+like ``call \code{search\_papers} with \code{\{"query": "mixture of experts"\}}''. Your code runs the function, adds
+the result to the conversation and calls the model again.
+
+\begin{lstlisting}[language={}]
+{"type": "function",
+ "function": {
+   "name": "search_papers",
+   "description": "Search Semantic Scholar/OpenAlex for real papers. Returns title, year, abstract.",
+   "parameters": {"type": "object",
+                  "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}},
+                  "required": ["query"]}}}
+\end{lstlisting}
+
+Good tools have clear names and descriptions (the model chooses based on them), take few arguments, return short
+results, and fail with a helpful message instead of crashing.
+
+\begin{project}
+\code{orchestra/mcp\_server.py} exposes \code{search\_literature}, \code{verify\_citation}, \code{render\_figure},
+\code{write\_paper} and \code{paper\_status} as tools over MCP (Chapter~8), so any agent such as Claude Desktop can
+use them. Inside the pipeline, the same functions are called directly by code at fixed points.
+\end{project}
+
+\subsection{ReAct}
+ReAct (\emph{Reason + Act}) is the most common single-agent pattern. The model writes a short thought, picks an
+action, sees the observation, and repeats:
+\begin{lstlisting}[language={}]
+Thought: I need papers on routing in mixture-of-experts.
+Action: search_papers({"query": "mixture of experts routing"})
+Observation: [5 papers ...]
+Thought: Switch Transformer is the main baseline. I should verify its title.
+Action: verify_citation({"title": "Switch Transformers: Scaling to Trillion Parameter Models"})
+Observation: verified (2022, JMLR)
+Thought: I have enough. Final answer: ...
+\end{lstlisting}
+
+\subsection{Workflows versus agents}
+Not everything that uses a model is an agent. A useful split:
+\begin{itemize}
+\item \textbf{Workflow}: your code decides the steps. The model fills in the content at each step. Predictable,
+easy to test, cheap.
+\item \textbf{Agent}: the model decides the steps. Flexible, handles open-ended tasks, but harder to predict, test
+and budget.
+\end{itemize}
+Most real products sit in between: a fixed workflow with a few places where the model decides (which sections need
+work, whether a figure is good enough, which papers are relevant).
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Common building blocks, from simple to complex}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Pattern} & \textbf{How it works} & \textbf{In this project} \\
+\midrule
+Prompt chaining & Output of one call is input to the next & Outline $\rightarrow$ sections $\rightarrow$ abstract \\
+Routing & A step decides which path to take & Refiner sends each weakness to its section \\
+Parallel work & Independent steps run at once & Plotting $\parallel$ literature; many searches at once \\
+Orchestrator--workers & A planner splits work and hands it out & Outline agent plans figures, searches and sections
+for the others \\
+Evaluator--optimizer & One model makes, another judges, repeat & Figure critic loop; reviewer and refiner loop \\
+Autonomous agent & Model picks tools in a loop until done & Available through the MCP tools; not used inside the
+pipeline \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{simple}
+Start with the simplest thing that works. Add agent freedom only where a fixed path is not good enough, and always
+put limits on loops (number of rounds, time, money).
+\end{simple}
+
+\subsection{Multi-agent systems}
+A multi-agent system splits a job across several agents, each with its own role, prompt, tools and sometimes its own
+model. Reasons to do this:
+\begin{itemize}
+\item \textbf{Focus}: a short, specific prompt works better than one giant prompt.
+\item \textbf{Right model for the job}: a vision model for figures, a reasoning model for reviews, a fast model for
+yes/no filtering.
+\item \textbf{Parallel work}: independent agents run at the same time.
+\item \textbf{Checks}: one agent can check another's work.
+\item \textbf{Easier to test and improve}: you can change one agent without touching the others.
+\end{itemize}
+Costs: more calls, more places to fail, and information can get lost between agents. Pass state in a clear,
+structured form, not just as chat text.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[scale=0.95, transform shape]
+% pipeline
+\node[font=\small\bfseries] at (1.8,1.1) {Pipeline};
+\node[agent] (p1) at (0,0) {A};
+\node[agent] (p2) at (1.8,0) {B};
+\node[agent] (p3) at (3.6,0) {C};
+\draw[arr] (p1) -- (p2); \draw[arr] (p2) -- (p3);
+% supervisor
+\node[font=\small\bfseries] at (7.6,1.1) {Supervisor};
+\node[user] (s) at (7.6,0.2) {Boss};
+\node[agent] (s1) at (6.2,-1.2) {A};
+\node[agent] (s2) at (7.6,-1.2) {B};
+\node[agent] (s3) at (9.0,-1.2) {C};
+\foreach \n in {s1,s2,s3} \draw[arr, <->] (s) -- (\n);
+% critic
+\node[font=\small\bfseries] at (12.6,1.1) {Maker and critic};
+\node[agent] (m) at (11.6,0) {Maker};
+\node[warn] (c) at (13.8,0) {Critic};
+\draw[arr] (m) to[bend left=25] node[lbl, above]{draft} (c);
+\draw[arr] (c) to[bend left=25] node[lbl, below]{feedback} (m);
+\end{tikzpicture}
+\caption{Three common ways to connect agents. This project uses all three: a pipeline overall, the outline agent as
+a planner for the others, and maker--critic loops for figures and for the paper.}
+\end{figure}
+
+\subsection{Memory}
+\begin{itemize}
+\item \textbf{Short-term memory}: what is in the current prompt or the graph state. In this project the LangGraph state
+holds the plan, figures, papers, the best draft and its review.
+\item \textbf{Long-term memory}: saved between runs, often in a database or vector store. Here, the run folder acts as
+long-term memory: with \code{--resume}, finished steps are loaded from disk instead of being redone.
+\item \textbf{Shared memory}: a place all agents read and write. The graph state is shared memory with clear rules
+about who writes which key.
+\end{itemize}
+
+\subsection{Planning and reflection}
+\textbf{Planning} means making a plan before acting. The outline agent is a planner: it decides the figures,
+searches and section points up front, so the other agents can work in parallel without talking to each other.
+
+\textbf{Reflection} means looking at your own output and improving it. Reflection by the \emph{same} model often just
+agrees with itself. It works better when the critic is a different, stronger model, uses a different view (an image
+instead of code), or has outside facts (a compiler error, a test result). In this project:
+\begin{itemize}
+\item the figure critic looks at the rendered \emph{image}, not the spec;
+\item the LaTeX fixer gets the \emph{real compiler error};
+\item the reviewer is set to a separate reasoning model in the cloud profile;
+\item a revision is only kept if the score actually goes up.
+\end{itemize}
+
+\subsection{Human in the loop}
+Some steps should wait for a person: approving a plan, sending a message, spending money, deleting data. In this
+project the user can approve or edit the outline before any expensive work starts. A five-second look at the plan can
+save forty minutes of wrong work. In LangGraph this is an \code{interrupt} (Chapter~5).
+
+\subsection{How agents fail}
+\begin{table}[!htbp]
+\centering\small
+\caption{Common agent failures and the fix used here}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Failure} & \textbf{What happens} & \textbf{Fix in this project} \\
+\midrule
+Endless loop & The agent keeps revising or searching & Max rounds for refine and figure critique; recursion
+limit on the graph \\
+Errors pile up & A small early mistake ruins later steps & Checks between steps (verify citations, compile LaTeX) \\
+Made-up facts & Invented citations or numbers & Verified citation list; numbers only from the log \\
+Self-agreement & Critic always says ``looks good'' & Different model or different input for the critic \\
+Getting worse & A revision is worse than the original & Keep only if the score goes up; otherwise revert \\
+Silent failure & Something broke but the run ``succeeds'' & Metrics: compile failures, fallbacks, removed keys \\
+Cost blow-up & Many calls, long prompts & Limits on rounds, papers and tokens; per-agent token report \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{When not to use agents}
+Do not use an agent when a normal program, a single prompt or a fixed workflow does the job. Agents are slower,
+cost more and are harder to test. Use them when the steps cannot be known in advance, or when the task needs
+judgement at several points.
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Write the agent formula and explain each part.
+\item What is the difference between a workflow and an agent? Which is this project mostly?
+\item Name three multi-agent patterns and where each appears in the project.
+\item Why does reflection by the same model often fail? What are three ways to make it work?
+\item Give four ways agents fail and a fix for each.
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: Is your project really agentic, or just a pipeline?} ``Honestly, it is a structured workflow with agentic
+parts, which is what most production systems look like. The overall order is fixed so it is testable and has a
+known cost. Inside it, models make real decisions: which papers are relevant, whether a figure is good enough, which
+sections are weak and how to fix them, and the loop decides when to stop. For open-ended use, the same tools are
+available over MCP so a fully autonomous agent can drive them.''
+\end{interview}

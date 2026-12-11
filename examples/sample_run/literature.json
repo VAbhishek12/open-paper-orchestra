@@ -1,0 +1,404 @@
+{
+  "papers": [
+    {
+      "id": "oa:W4330338093",
+      "title": "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning",
+      "abstract": "Fine-tuning large pre-trained language models on downstream tasks has become an important paradigm in NLP. However, common practice fine-tunes all of the parameters in a pre-trained model, which becomes prohibitive when a large number of downstream tasks are present. Therefore, many fine-tuning methods are proposed to learn incremental updates of pre-trained weights in a parameter efficient way, e.g., low-rank increments. These methods often evenly distribute the budget of incremental updates across all pre-trained weight matrices, and overlook the varying importance of different weight parameters. As a consequence, the fine-tuning performance is suboptimal. To bridge this gap, we propose AdaLoRA, which adaptively allocates the parameter budget among weight matrices according to their importance score. In particular, AdaLoRA parameterizes the incremental updates in the form of singular value decomposition. Such a novel approach allows us to effectively prune the singular values of unimportant updates, which is essentially to reduce their parameter budget but circumvent intensive exact SVD computations. We conduct extensive experiments with several pre-trained models on natural language processing, question answering, and natural language generation to validate the effectiveness of AdaLoRA. Results demonstrate that AdaLoRA manifests notable improvement over baselines, especially in the low budget settings. Our code is publicly available at https://github.com/QingruZhang/AdaLoRA .",
+      "year": 2023,
+      "date": "2023-03-18",
+      "venue": "arXiv",
+      "authors": [
+        "Qingru Zhang",
+        "Minshuo Chen",
+        "Alexander Bukharin",
+        "Nikos Karampatziakis",
+        "Pengcheng He",
+        "Yu Cheng",
+        "Weizhu Chen",
+        "Tuo Zhao"
+      ],
+      "doi": "10.48550/arxiv.2303.10512",
+      "arxiv": "2303.10512",
+      "citations": 1266,
+      "source": "openalex",
+      "bibkey": "zhang2023adalora"
+    },
+    {
+      "id": "oa:W2998617917",
+      "title": "PIQA: Reasoning about Physical Commonsense in Natural Language",
+      "abstract": "To apply eyeshadow without a brush, should I use a cotton swab or a toothpick? Questions requiring this kind of physical commonsense pose a challenge to today's natural language understanding systems. While recent pretrained models (such as BERT) have made progress on question answering over more abstract domains – such as news articles and encyclopedia entries, where text is plentiful – in more physical domains, text is inherently limited due to reporting bias. Can AI systems learn to reliably answer physical commonsense questions without experiencing the physical world? In this paper, we introduce the task of physical commonsense reasoning and a corresponding benchmark dataset Physical Interaction: Question Answering or PIQA. Though humans find the dataset easy (95% accuracy), large pretrained models struggle (∼75%). We provide analysis about the dimensions of knowledge that existing models lack, which offers significant opportunities for future research.",
+      "year": 2020,
+      "date": "2020-04-03",
+      "venue": "AAAI Publications (The Association for the Advancement of Artificial Intelligence (AAAI))",
+      "authors": [
+        "Yonatan Bisk",
+        "Rowan Zellers",
+        "Ronan Joseph Le Bras",
+        "Jianfeng Gao",
+        "Yejin Choi"
+      ],
+      "doi": null,
+      "arxiv": null,
+      "citations": 680,
+      "source": "openalex",
+      "bibkey": "bisk2020piqa"
+    },
+    {
+      "id": "oa:W4415799070",
+      "title": "HydraLoRA: An Asymmetric LoRA Architecture for Efficient Fine-Tuning",
+      "abstract": "Adapting Large Language Models (LLMs) to new tasks through fine-tuning has been made more efficient by the introduction of Parameter-Efficient Fine-Tuning (PEFT) techniques, such as LoRA. However, these methods often underperform compared to full fine-tuning, particularly in scenarios involving complex datasets. This issue becomes even more pronounced in complex domains, highlighting the need for improved PEFT approaches that can achieve better performance. Through a series of experiments, we have uncovered two critical insights that shed light on the training and parameter inefficiency of LoRA. Building on these insights, we have developed HydraLoRA, a LoRA framework with an asymmetric structure that eliminates the need for domain expertise. Our experiments demonstrate that HydraLoRA outperforms other PEFT approaches, even those that rely on domain knowledge during the training and inference phases.",
+      "year": 2024,
+      "date": "2024-01-01",
+      "venue": "neural information processing systems",
+      "authors": [
+        "Chunlin Tian",
+        "Zhan Shi",
+        "Zhijiang Guo",
+        "Li Li",
+        "Chengzhong Xu"
+      ],
+      "doi": "10.52202/079017-0304",
+      "arxiv": "2404.19245",
+      "citations": 320,
+      "source": "openalex",
+      "bibkey": "tian2024hydralora"
+    },
+    {
+      "id": "oa:W4415798667",
+      "title": "Federated Fine-tuning of Large Language Models under Heterogeneous Tasks and Client Resources",
+      "abstract": "Federated Learning (FL) has recently been applied to the parameter-efficient fine-tuning of Large Language Models (LLMs). While promising, it raises significant challenges due to the heterogeneous resources and data distributions of clients. This study introduces FlexLoRA, a simple yet effective aggregation scheme for LLM fine-tuning, which mitigates the ``bucket effect'' in traditional FL that restricts the potential of clients with ample resources by tying them to the capabilities of the least-resourced participants. FlexLoRA allows for dynamic adjustment of local LoRA ranks, fostering the development of a global model imbued with broader, less task-specific knowledge. By synthesizing a full-size LoRA weight from individual client contributions and employing Singular Value Decomposition (SVD) for weight redistribution, FlexLoRA fully leverages heterogeneous client resources. Involving thousands of clients performing heterogeneous NLP tasks and client resources, our experiments validate the efficacy of FlexLoRA, with the federated global model achieving consistently better improvement over SOTA FL methods in downstream NLP task performance across various heterogeneous distributions. FlexLoRA's practicality is further underscored by our theoretical analysis and its seamless integration with existing LoRA-based FL methods, offering a path toward cross-device, privacy-preserving federated tuning for LLMs.",
+      "year": 2024,
+      "date": "2024-01-01",
+      "venue": "neural information processing systems",
+      "authors": [
+        "Jiamu Bai",
+        "Daoyuan Chen",
+        "Bingchen Qian",
+        "Liuyi Yao",
+        "Yaliang Li"
+      ],
+      "doi": "10.52202/079017-0461",
+      "arxiv": "2402.11505",
+      "citations": 266,
+      "source": "openalex",
+      "bibkey": "bai2024federated"
+    },
+    {
+      "id": "oa:W4390437991",
+      "title": "MR-GSM8K: A Meta-Reasoning Benchmark for Large Language Model Evaluation",
+      "abstract": "In this work, we introduce a novel evaluation paradigm for Large Language Models (LLMs) that compels them to transition from a traditional question-answering role, akin to a student, to a solution-scoring role, akin to a teacher. This paradigm, focusing on \"reasoning about reasoning,\" hence termed meta-reasoning, shifts the emphasis from result-oriented assessments, which often neglect the reasoning process, to a more comprehensive evaluation that effectively distinguishes between the cognitive capabilities of different models. By applying this paradigm in the GSM8K dataset, we have developed the MR-GSM8K benchmark. Our extensive analysis includes several state-of-the-art models from both open-source and commercial domains, uncovering fundamental deficiencies in their training and evaluation methodologies. Notably, while models like Deepseek-v2 and Claude3-Sonnet closely competed with GPT-4 in GSM8K, their performance disparities expanded dramatically in MR-GSM8K, with differences widening to over 20 absolute points, underscoring the significant challenge posed by our meta-reasoning approach.",
+      "year": 2023,
+      "date": "2023-12-28",
+      "venue": "arXiv",
+      "authors": [
+        "Zhongshen Zeng",
+        "Pengguang Chen",
+        "Shu Liu",
+        "Haiyun Jiang",
+        "Jiaya Jia"
+      ],
+      "doi": "10.48550/arxiv.2312.17080",
+      "arxiv": "2312.17080",
+      "citations": 74,
+      "source": "openalex",
+      "bibkey": "zeng2023mrgsm8k"
+    },
+    {
+      "id": "oa:W4377865922",
+      "title": "Multi-Task Instruction Tuning of LLaMa for Specific Scenarios: A Preliminary Study on Writing Assistance",
+      "abstract": "Proprietary Large Language Models (LLMs), such as ChatGPT, have garnered significant attention due to their exceptional capabilities in handling a diverse range of tasks. Recent studies demonstrate that open-sourced smaller foundational models, such as 7B-size LLaMA, can also display remarkable proficiency in tackling diverse tasks when fine-tuned using instruction-driven data. In this work, we investigate a practical problem setting where the primary focus is on one or a few particular tasks rather than general-purpose instruction following, and explore whether LLMs can be beneficial and further improved for such targeted scenarios. We choose the writing-assistant scenario as the testbed, which includes seven writing tasks. We collect training data for these tasks, reframe them in an instruction-following format, and subsequently refine the LLM, specifically LLaMA, via instruction tuning. Experimental results show that fine-tuning LLaMA on writing instruction data significantly improves its ability on writing tasks. We also conduct more experiments and analyses to offer insights for future work on effectively fine-tuning LLaMA for specific scenarios. Finally, we initiate a discussion regarding the necessity of employing LLMs for only one targeted task, taking into account the efforts required for tuning and the resources consumed during deployment.",
+      "year": 2023,
+      "date": "2023-05-22",
+      "venue": "arXiv",
+      "authors": [
+        "Yue Zhang",
+        "Leyang Cui",
+        "Deng Cai",
+        "Xinting Huang",
+        "Tao Fang",
+        "Wei Bi"
+      ],
+      "doi": "10.48550/arxiv.2305.13225",
+      "arxiv": "2305.13225",
+      "citations": 61,
+      "source": "openalex",
+      "bibkey": "zhang2023multitask"
+    },
+    {
+      "id": "oa:W7131784308",
+      "title": "Beyond Full Fine-tuning: Harnessing the Power of LoRA for Multi-Task Instruction Tuning",
+      "abstract": "Low-Rank Adaptation (LoRA) is a widespread parameter-efficient fine-tuning algorithm for large-scale language models. It has been commonly accepted that LoRA mostly achieves promising results in single-task, low-resource settings, and struggles to handle multi-task instruction tuning scenarios. In this paper, we conduct a systematic study of LoRA on diverse tasks and rich resources with different learning capacities, examining its performance on seen tasks during training and its cross-task generalization on unseen tasks. Our findings challenge the prevalent assumption that the limited learning capacity will inevitably result in performance decline. In fact, our study reveals that when configured with an appropriate rank, LoRA can achieve remarkable performance in high-resource and multi-task scenarios, even comparable to that achieved through full fine-tuning. It turns out that the constrained learning capacity encourages LoRA to prioritize conforming to instruction requirements rather than memorizing specialized features of particular tasks or instances. This study reveals the underlying connection between learning capacity and generalization capabilities for robust parameter-efficient fine-tuning, highlighting a promising direction for the broader application of LoRA across various tasks and settings.",
+      "year": 2024,
+      "date": "2024-05-01",
+      "venue": "Language Resources and Evaluation Conference (LREC)",
+      "authors": [
+        "Chunlei Xin",
+        "Yaojie Lu",
+        "Hongyu Lin",
+        "Shuheng Zhou",
+        "Huijia Zhu",
+        "Weiqiang Wang",
+        "Zhongyi Liu",
+        "Xianpei Han",
+        "Le Sun"
+      ],
+      "doi": "10.63317/2vwsp22dxock",
+      "arxiv": null,
+      "citations": 37,
+      "source": "openalex",
+      "bibkey": "xin2024beyond"
+    },
+    {
+      "id": "oa:W4412888452",
+      "title": "HellaSwag-Pro: A Large-Scale Bilingual Benchmark for Evaluating the Robustness of LLMs in Commonsense Reasoning",
+      "abstract": "Large language models (LLMs) have shown remarkable capabilities in commonsense reasoning; however, some variations in questions can trigger incorrect responses. Do these models truly understand commonsense knowledge, or just memorize expression patterns? To investigate this question, we present the first extensive robustness evaluation of LLMs in commonsense reasoning. We introduce HellaSwag-Pro, a large-scale bilingual benchmark consisting of 11,200 cases, by designing and compiling seven types of question variants. To construct this benchmark, we propose a two-stage method to develop Chinese HellaSwag, a finely annotated dataset comprising 12,000 instances across 56 categories. We conduct extensive experiments on 41 representative LLMs, revealing that these LLMs are far from robust in commonsense reasoning. Furthermore, this robustness varies depending on the language in which the LLM is tested. This work establishes a high-quality evaluation benchmark, with extensive experiments offering valuable insights to the community in commonsense reasoning for LLMs.",
+      "year": 2025,
+      "date": "2025-01-01",
+      "venue": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+      "authors": [
+        "Xiaoyuan Li",
+        "Moxin Li",
+        "Rui Men",
+        "Yichang Zhang",
+        "Keqin Bao",
+        "Wenjie Wang",
+        "Fuli Feng",
+        "Dayiheng Liu",
+        "Junyang Lin"
+      ],
+      "doi": "10.18653/v1/2025.findings-acl.472",
+      "arxiv": "2502.11393",
+      "citations": 14,
+      "source": "openalex",
+      "bibkey": "li2025hellaswagpro"
+    },
+    {
+      "id": "oa:W4416379411",
+      "title": "Random-Set Large Language Models",
+      "abstract": "Large Language Models (LLMs) are known to produce very high-quality tests and responses to our queries. But how much can we trust this generated text? In this paper, we study the problem of uncertainty quantification in LLMs. We propose a novel Random-Set Large Language Model (RSLLM) approach which predicts finite random sets (belief functions) over the token space, rather than probability vectors as in classical LLMs. In order to allow so efficiently, we also present a methodology based on hierarchical clustering to extract and use a budget of \"focal\" subsets of tokens upon which the belief prediction is defined, rather than using all possible collections of tokens, making the method scalable yet effective. RS-LLMs encode the epistemic uncertainty induced in their generation process by the size and diversity of its training set via the size of the credal sets associated with the predicted belief functions. The proposed approach is evaluated on CoQA and OBQA datasets using Llama2-7b, Mistral-7b and Phi-2 models and is shown to outperform the standard model in both datasets in terms of correctness of answer while also showing potential in estimating the second level uncertainty in its predictions and providing the capability to detect when its hallucinating.",
+      "year": 2025,
+      "date": "2025-04-25",
+      "venue": "arXiv",
+      "authors": [
+        "Muhammad Mubashar",
+        "Shireen Kudukkil Manchingal",
+        "Fabio Cuzzolin"
+      ],
+      "doi": "10.48550/arxiv.2504.18085",
+      "arxiv": "2504.18085",
+      "citations": 7,
+      "source": "openalex",
+      "bibkey": "mubashar2025randomset"
+    },
+    {
+      "id": "oa:W4409347472",
+      "title": "Rethinking the Starting Point: Collaborative Pre-Training for Federated Downstream Tasks",
+      "abstract": "A few recent studies have shown the benefits of using centrally pre-trained models to initialize federated learning (FL). However, existing methods do not generalize well when faced with an arbitrary set of downstream FL tasks. Specifically, they often (i) achieve limited accuracy, especially with unseen downstream labels, and (ii) result in significant accuracy variance, failing to provide a balanced performance across clients. To address these challenges, we propose CoPreFL, a collaborative/distributed pre-training approach that robustly initializes for downstream FL tasks. CoPreFL leverages model-agnostic meta-learning (MAML) that tailors the global model to mimic heterogeneous and unseen FL scenarios, resulting in a pre-trained model that is rapidly adaptable to any FL task. Our MAML procedure integrates performance variance into the meta-objective function, balancing performance across clients rather than solely optimizing for accuracy. Extensive experiments show that CoPreFL significantly enhances average accuracy and reduces variance in arbitrary downstream FL tasks with unseen/seen labels, outperforming various pre-training baselines. Additionally, CoPreFL proves compatible with different well-known FL algorithms used in downstream tasks, boosting performance in each case.",
+      "year": 2025,
+      "date": "2025-04-11",
+      "venue": "Proceedings of the AAAI Conference on Artificial Intelligence",
+      "authors": [
+        "Yun-Wei Chu",
+        "Dong-Jun Han",
+        "Seyyedali Hosseinalipour",
+        "Christopher G. Brinton"
+      ],
+      "doi": "10.1609/aaai.v39i15.33764",
+      "arxiv": "2402.02225",
+      "citations": 6,
+      "source": "openalex",
+      "bibkey": "chu2025rethinking"
+    },
+    {
+      "id": "oa:W3199051766",
+      "title": "A Simple Approach to Jointly Rank Passages and Select Relevant Sentences in the OBQA Context",
+      "abstract": "In the open book question answering (OBQA) task, selecting the relevant passages and sentences from distracting information is crucial to reason the answer to a question. HotpotQA dataset is designed to teach and evaluate systems to do both passage ranking and sentence selection. Many existing frameworks use separate models to select relevant passages and sentences respectively. Such systems not only have high complexity in terms of the parameters of models but also fail to take the advantage of training these two tasks together since one task can be beneficial for the other one. In this work, we present a simple yet effective framework to address these limitations by jointly ranking passages and selecting sentences. Furthermore, we propose consistency and similarity constraints to promote the correlation and interaction between passage ranking and sentence selection. The experiments demonstrate that our framework can achieve competitive results with previous systems and outperform the baseline by 28% in terms of exact matching of relevant sentences on the HotpotQA dataset.",
+      "year": 2022,
+      "date": "2022-01-01",
+      "venue": "Conference of the North American Chapter of the Association for Computational Linguistics: Student Research Workshop (NAACL SRW)",
+      "authors": [
+        "Man Luo",
+        "Shuguang Chen",
+        "Chitta R. Baral"
+      ],
+      "doi": "10.18653/v1/2022.naacl-srw.23",
+      "arxiv": null,
+      "citations": 2,
+      "source": "openalex",
+      "bibkey": "luo2022simple"
+    },
+    {
+      "id": "oa:W7159625640",
+      "title": "BoostLoRA: Growing Effective Rank by Boosting Adapters",
+      "abstract": "Parameter-efficient fine-tuning (PEFT) methods face a tradeoff between adapter size and expressivity: ultra-low-parameter adapters are confined to fixed low-rank subspaces, capping performance even with extended training. We propose BoostLoRA, a gradient-boosting framework that overcomes this limit by iteratively training and merging minimal adapters on the examples the current model gets wrong. A ROTATE SVD basis strategy assigns each round to an orthogonal subspace, so cumulative effective rank grows linearly with the number of rounds while each adapter remains ultra-low-rank. After merging, adapters are discarded, leaving zero inference overhead. On Qwen2.5-3B, BoostLoRA reaches 89.1% on GSM8K and 68.8% on MATH-500, surpassing both the best single-shot ultra-low parameter adapter (TinyLoRA) and full fine-tuning; on code generation it reaches 57.2% on MBPP and 80.4% on HumanEval while full fine-tuning drops below the zero-shot baseline. We also demonstrate cross-architecture transfer on protein binding classification with ESM2-650M and cross-entropy training. BoostLoRA is, to our knowledge, the first PEFT method whose effective rank grows with training, separating per-round parameter cost from total representational capacity.",
+      "year": 2026,
+      "date": "2026-04-30",
+      "venue": "arXiv",
+      "authors": [
+        "Raviteja Anantha",
+        "Nick Levato",
+        "Layne C. Price"
+      ],
+      "doi": "10.48550/arxiv.2604.27308",
+      "arxiv": "2604.27308",
+      "citations": 1,
+      "source": "openalex",
+      "bibkey": "anantha2026boostlora"
+    },
+    {
+      "id": "oa:W7225391930",
+      "title": "Efficient Adaptive Task Balancing for Multi-Task Instruction Tuning of Large Language Models",
+      "abstract": "Large-scale pre-trained language models (LLMs) have shown great potential in multi-task processing. However, current methods that optimize the average loss over mixed data across various tasks often under-optimize or over-optimize certain tasks and fail to fully leverage shared knowledge. This limitation affects data efficiency and the model’s generalization ability. Traditional multi-task learning (MTL) methods often entail substantial overhead in storage and computation or suffer from subpar performance, making it challenging to balance efficiency and performance. These constraints hinder their application in multi-task instruction tuning. To address these issues, we propose an efficient adaptive task balancing (ATB) scheme for multi-task instruction tuning, guiding the model toward overall performance optimization while balancing the optimization of individual task performance. ATB designs innovative mechanisms, including loss normalization, speed alignment, and adaptive task balancing, effectively achieving dual optimization of consistent convergence and overall performance. Additionally, by incorporating a fast approximate computation strategy, ATB achieves efficient optimization with almost no additional space or time overhead. Extensive experiments demonstrate that ATB excels in multi-task instruction tuning of LLMs, yielding over 5% performance improvement compared to the second-best baseline while maintaining high computational and memory efficiency. Moreover, it achieves state-of-the-art performance on traditional MTL benchmarks.",
+      "year": 2026,
+      "date": "2026-01-01",
+      "venue": "IEEE Transactions on Artificial Intelligence",
+      "authors": [
+        "Fangqing Jiang",
+        "Hanyang Peng",
+        "Hui Wang"
+      ],
+      "doi": "10.1109/tai.2026.3751524",
+      "arxiv": null,
+      "citations": 0,
+      "source": "openalex",
+      "bibkey": "jiang2026efficient"
+    },
+    {
+      "id": "oa:W7171154390",
+      "title": "Improving Zero-Shot Cross-Lingual Performance on HellaSwag via Multilingual Intermediate Task Instruction Tuning",
+      "abstract": "Instruction tuning has emerged as a powerful technique, significantly boosting zero-shot performance on unseen tasks. While recent work has explored cross-lingual generalization by applying instruction tuning to multilingual models, previous studies have primarily focused on English, with a limited exploration of non-English tasks. For an in-depth exploration of cross-lingual generalization in instruction tuning, we perform instruction tuning individually for two distinct language meta-datasets. Subsequently, we assess the performance on unseen tasks in a language different from the one used f Research goal: Can combining instruction tuning with multilingual intermediate tasks improve zero-shot cross-lingual performance on HellaSwag compared to English-only intermediate-task fine-tuning, measured by accuracy? Autonomous synthesis report generated by Assignee Research. Tribunal consensus score: 8.5/10.",
+      "year": 2026,
+      "date": "2026-07-25",
+      "venue": "Zenodo (CERN European Organization for Nuclear Research)",
+      "authors": [
+        "Assignee Research"
+      ],
+      "doi": "10.5281/zenodo.21552786",
+      "arxiv": null,
+      "citations": 0,
+      "source": "openalex",
+      "bibkey": "research2026improving"
+    },
+    {
+      "id": "oa:W4388483108",
+      "title": "An Empirical Study of Parameter-Efficient Fine-Tuning Methods for Pre-Trained Code Models",
+      "abstract": "Pre-trained code models (e.g. CodeBERT and CodeT5) have demonstrated their code intelligence in various software engineering tasks, such as code summarization. And full fine-tuning has become the typical approach to adapting these models to downstream tasks. However, full fine-tuning these large models can be computationally expensive and memory-intensive, particularly when training for multiple tasks. To alleviate this issue, several parameter-efficient fine-tuning methods (e.g. Adapter and LoRA) have been proposed to only train a small number of additional parameters, while keeping the original pre-trained parameters frozen. Although these methods claim superiority over the prior techniques, they seldom make a comprehensive and fair comparison on multiple software engineering tasks. Moreover, besides their potential in reducing fine-tuning costs and maintaining approximate performance, the effectiveness of these methods in low-resource, cross-language, and cross-project scenarios is inadequately studied. To this end, we first conduct experiments by fine-tuning state-of-the-art code models with these methods on both code understanding tasks and code generation tasks. The results show that, by tuning only 0.5% additional parameters, these methods may achieve comparable or higher performance than full fine-tuning in code understanding tasks, but they may exhibit slightly weaker performance in code generation tasks. We also investigate the impact of these methods with varying numbers of training samples and find that, a considerable number of samples (e.g. 1000 for clone detection) may be required for them to approximate the performance of full fine-tuning. Our experimental results in cross-language and cross-project scenarios demonstrate that by freezing most pre-trained parameters and tuning only 0.5% additional parameters, these methods achieve consistent improvements in models' transfer learning ability in comparison to full fine-tuning. Our code and data are available at https://github.com/anonymous-ase23/ CodeModelParameterEfficientFinetuning.",
+      "year": 2023,
+      "date": "2023-09-11",
+      "venue": "IEEE/ACM International Conference on Automated Software Engineering (ASE)",
+      "authors": [
+        "Jiaxing Liu",
+        "Chaofeng Sha",
+        "Xin Peng"
+      ],
+      "doi": "10.1109/ase56229.2023.00125",
+      "arxiv": null,
+      "citations": 63,
+      "source": "openalex",
+      "bibkey": "liu2023empirical"
+    },
+    {
+      "id": "s2:55c4a747855c74210919c45f7899e1f79e4c97f5",
+      "title": "Conditionally Adaptive Multi-Task Learning: Improving Transfer Learning in NLP Using Fewer Parameters & Less Data",
+      "abstract": "Multi-Task Learning (MTL) has emerged as a promising approach for transferring learned knowledge across different tasks. However, multi-task learning must deal with challenges such as: overfitting to low resource tasks, catastrophic forgetting, and negative task transfer, or learning interference. Additionally, in Natural Language Processing (NLP), MTL alone has typically not reached the performance level possible through per-task fine-tuning of pretrained models. However, many fine-tuning approaches are both parameter inefficient, e.g. potentially involving one new model per task, and highly susceptible to losing knowledge acquired during pretraining. We propose a novel transformer based architecture consisting of a new conditional attention mechanism as well as a set of task conditioned modules that facilitate weight sharing. Through this construction we achieve more efficient parameter sharing and mitigate forgetting by keeping half of the weights of a pretrained model fixed. We also use a new multi-task data sampling strategy to mitigate the negative effects of data imbalance across tasks. Using this approach we are able to surpass single-task fine-tuning methods while being parameter and data efficient. With our base model, we attain 2.2% higher performance compared to a full fine-tuned BERT large model on the GLUE benchmark, adding only 5.6% more trained parameters per task (whereas naive fine-tuning potentially adds 100% of the trained parameters per task) and needing only 64.6% of the data. We show that a larger variant of our single multi-task model approach performs competitively across 26 NLP tasks and yields state-of-the-art results on a number of test and development sets.",
+      "year": 2020,
+      "date": "2020-09-19",
+      "venue": "International Conference on Learning Representations",
+      "authors": [
+        "Jonathan Pilault",
+        "Amine Elhattami",
+        "C. Pal"
+      ],
+      "doi": "10.48550/arXiv.2009.09139",
+      "arxiv": "2009.09139",
+      "citations": 110,
+      "source": "semantic_scholar",
+      "bibkey": "pilault2020conditionally"
+    },
+    {
+      "id": "oa:W7125799258",
+      "title": "Parameter-Efficient Fine-Tuning Methods for Pretrained Language Models: A Critical Review and Assessment",
+      "abstract": "With the continuous growth in the number of parameters of the Transformer-based pretrained language models (PLMs), particularly the emergence of large language models (LLMs) with billions of parameters, many natural language processing (NLP) tasks have demonstrated remarkable success. However, the enormous size and computational demands of these models pose significant challenges for adapting them to specific downstream tasks, especially in environments with limited computational resources. Parameter-Efficient Fine-Tuning (PEFT) offers an effective solution by reducing the number of fine-tuning parameters and memory usage while achieving comparable performance to full fine-tuning. The demands for fine-tuning PLMs, especially LLMs, have led to a surge in the development of PEFT methods, as depicted in Fig. 1. In this paper, we present a comprehensive and systematic review of PEFT methods for PLMs. We summarize these PEFT methods, discuss their applications, and outline future directions. Furthermore, extensive experiments are conducted using several representative PEFT methods to better understand their effectiveness in parameter efficiency and memory efficiency. By offering insights into the latest advancements and practical applications, this survey serves as an invaluable resource for researchers and practitioners seeking to navigate the challenges and opportunities presented by PEFT in the context of PLMs.",
+      "year": 2026,
+      "date": "2026-01-27",
+      "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+      "authors": [
+        "Lingling Xu",
+        "Haoran Xie",
+        "S. Joe Qin",
+        "Xiaohui Tao",
+        "Fu Lee Wang"
+      ],
+      "doi": "10.1109/tpami.2026.3657354",
+      "arxiv": "2312.12148",
+      "citations": 812,
+      "source": "openalex",
+      "bibkey": "xu2026parameterefficient"
+    },
+    {
+      "id": "oa:W4403839424",
+      "title": "Implementation of a Whisper Architecture-Based Turkish Automatic Speech Recognition (ASR) System and Evaluation of the Effect of Fine-Tuning with a Low-Rank Adaptation (LoRA) Adapter on Its Performance",
+      "abstract": "This paper focuses on the implementation of the Whisper architecture to create an automatic speech recognition (ASR) system optimized for the Turkish language, which is considered a low-resource language in terms of speech recognition technologies. Whisper is a transformer-based model known for its high performance across numerous languages. However, its performance in Turkish, a language with unique linguistic features and limited labeled data, has yet to be fully explored. To address this, we conducted a series of experiments using five different Turkish speech datasets to assess the model’s baseline performance. Initial evaluations revealed a range of word error rates (WERs) between 4.3% and 14.2%, reflecting the challenges posed by Turkish. To improve these results, we applied the low-rank adaptation (LoRA) technique, which is designed to fine-tune large-scale models efficiently by introducing a reduced set of trainable parameters. After fine-tuning, significant performance improvements were observed, with WER reductions of up to 52.38%. This study demonstrates that fine-tuned Whisper models can be successfully adapted for Turkish, resulting in a robust and accurate end-to-end ASR system. This research highlights the applicability of Whisper in low-resource languages and provides insights into the challenges of and strategies for improving speech recognition performance in Turkish.",
+      "year": 2024,
+      "date": "2024-10-28",
+      "venue": "Electronics",
+      "authors": [
+        "Hüseyin Polat",
+        "Alp Kaan Turan",
+        "Cemal Koçak",
+        "Hasan Basri Ulaş"
+      ],
+      "doi": "10.3390/electronics13214227",
+      "arxiv": null,
+      "citations": 28,
+      "source": "openalex",
+      "bibkey": "polat2024implementation"
+    },
+    {
+      "id": "oa:W7126418149",
+      "title": "A Comparative Evaluation of QLoRA and AdaLoRA for Parameter-Efficient Fine-Tuning of Large Language Models on Medical Textbook Question Answering",
+      "abstract": "Parameter-efficient fine-tuning methods have emerged as practical solutions for adapting large language models to specialized domains while minimizing computational overhead. This study presents a systematic comparison of two prominent approaches, QLoRA and AdaLoRA, for fine-tuning instruction-tuned language models on medical textbook question answering. We evaluated both methods using two backbone architectures, Llama-3-8B-Instruct and Qwen2-7B-Instruct, on a dataset comprising 6,500 question-answer pairs derived from 13 authoritative medical textbooks spanning diverse clinical and biomedical disciplines. Our experiments demonstrate that QLoRA consistently outperforms AdaLoRA under single-epoch training conditions, achieving validation perplexity values of 1.085 and 1.086 for Llama-3 and Qwen2, respectively, compared to AdaLoRA’s 1.125 and 1.169. These results correspond to relative validation loss reductions of 30.8% for Llama-3 and 47.5% for Qwen2 when using QLoRA over AdaLoRA. Both methods maintained comparable trainable parameter counts, approximately 167 million for Llama-3 and 161 million for Qwen2, representing roughly 3.5% of total model parameters. Our findings indicate that QLoRA provides more stable convergence behavior within limited training budgets, while AdaLoRA’s adaptive rank allocation mechanism may require extended training schedules to realize its theoretical advantages. These results offer practical guidance for deploying parameter-efficient fine-tuning in medical natural language processing applications where computational resources are constrained.",
+      "year": 2026,
+      "date": "2026-09-17",
+      "venue": "Artificial Intelligence in Applied Sciences",
+      "authors": [
+        "Seda BAYAT",
+        "Gültekin Işık"
+      ],
+      "doi": "10.69882/adba.ai.2026014",
+      "arxiv": null,
+      "citations": 2,
+      "source": "openalex",
+      "bibkey": "bayat2026comparative"
+    },
+    {
+      "id": "oa:W7171838344",
+      "title": "Parameter-Efficient Fine Tuning Technique In Lightweight Large Language Models: A Comprehensive Review Of Architectures, Techniques, Applications, Challenges And Future Directions",
+      "abstract": "The use of PEFT with Lightweight LLMs had started from 2021 with the introduction of LoRA techniques. Making and adapting the large language models (LLMs) to new tasks through full fine-tuning is often considered computationally high, particularly in lightweight, edge-deployed variants. Thus the Parameter-efficient fine-tuning (PEFT) technique has emerged as a solution where updating of only a small fraction of parameters are done while the pretrained architecture of the model remains frozen. This review integrates the PEFT literature published between 2024 to 2026 and organizes the methods into six families: additive, reparameterization, quantization-aware, selective/sparse, gradient-projection and mixture-of-experts approaches. The recent advances including the DoRA, AdaLoRA, VeRA, QLoRA and its successors, GaLore-style gradient projection and sparse LoRA mixture-of-experts architectures are summarized along with open challenges like the residual accuracy gap relative to full fine-tuning, hyperparameter sensitivity, adapter-quantization interaction and multi-adapter serving. Applications such as the on-device inference, federated personalization, healthcare, multimodal instruction tuning and multilingual adaptation are also reviewed. A comparative table summarizes the trainable-parameter and inference overhead across the different representative methods. The review concludes that PEFT techniques has become the primary mechanism for adapting lightweight LLMs to real-world use and identifies automatic configuration search, hardware-software co-design and by standardized benchmarking as priorities for future work.",
+      "year": 2026,
+      "date": "2026-07-30",
+      "venue": "Zenodo (CERN European Organization for Nuclear Research)",
+      "authors": [
+        "Sujata Deshmukh Mahiba Jeyaraj*"
+      ],
+      "doi": "10.5281/zenodo.21701976",
+      "arxiv": null,
+      "citations": 0,
+      "source": "openalex",
+      "bibkey": "jeyaraj2026parameterefficient"
+    }
+  ],
+  "introduction": "Parameter-efficient fine-tuning (PEFT) methods, such as LoRA, have emerged as a promising approach for adapting large pre-trained models to specific tasks. These methods typically attach a single low-rank adapter to each layer, enabling significant parameter savings. However, when a single model must serve multiple heterogeneous downstream tasks, a single adapter often underfits, while training a separate adapter for each task can lead to increased storage requirements and hinder cross-task transfer. This challenge is compounded by the fact that LoRA and similar methods are often limited in their ability to handle multi-task instruction tuning scenarios, as they struggle to balance the trade-off between adapter size and expressivity \\citep{xin2024beyond}. Moreover, while multi-adapter approaches like MultiLoRA and LoRAMoE have been proposed, they often introduce additional complexity and may not fully address the issue of underfitting in multi-task settings \\citep{tian2024hydralora, anantha2026boostlora}.\n\nTo address these limitations, we introduce RouteLoRA, a novel method that attaches a small pool of low-rank experts to each attention and MLP projection layer. A token-level router selects which experts update each token, enabling the model to adapt to a variety of tasks while maintaining a low parameter footprint. This approach not only addresses the underfitting issue but also facilitates cross-task transfer by dynamically routing tokens to the most appropriate experts. Unlike previous methods, RouteLoRA uses a balancing loss and a zero initialization scheme to ensure stable routing without the need for warm-up. \n\nThe contributions of this paper are as follows:\n\\begin{itemize}\n    \\item We present RouteLoRA, a token-routed mixture of low-rank experts that adds less than 0.5\\% trainable parameters.\n    \\item We introduce a balancing loss and zero initialization scheme that ensure routing stability.\n    \\item We demonstrate that RouteLoRA outperforms LoRA and DoRA at equal parameter budget in multi-task instruction tuning experiments.\n\\end{itemize}",
+  "related_work": "\\subsection{Low-Rank Adapter Architectures}\n\nLow-Rank Adaptation (LoRA) \\citep{zhang2023adalora} is a widely used parameter-efficient fine-tuning technique. It attaches a low-rank adapter to each layer of the model, enabling significant parameter savings. However, LoRA's uniform low-rank adaptation across all layers and tokens can lead to suboptimal performance when serving multiple heterogeneous tasks. This limitation is exacerbated by DoRA (DyLoRA) \\citep{zhang2023adalora}, which allows dynamic rank adjustment but still applies the same low-rank adapter to every token, potentially underfitting or overfitting different tasks. AdaLoRA \\citep{zhang2023adalora} extends LoRA by dynamically adjusting the rank of matrices to control the budget allocation, but it retains the single-adapter-per-layer design, limiting its flexibility and cross-task transfer capabilities.\n\n\\subsection{Multi-Task Learning in NLP}\n\nMulti-task learning (MTL) has been applied to NLP tasks such as instruction-tuning to enable models to handle diverse tasks. \\citet{xin2024beyond} found that LoRA can achieve competitive performance in high-resource and multi-task scenarios, challenging the common belief that it is limited to single-task, low-resource settings. \\citet{zeng2023mrgsm8k} introduced MR-GSM8K, a benchmark that evaluates models' ability to reason about reasoning, highlighting the need for robust multi-task instruction tuning. \\citet{zhang2023multitask} demonstrated the effectiveness of multi-task instruction tuning on LLaMa, a large language model, for specific scenarios, indicating the potential for parameter-efficient methods to handle multiple tasks.\n\n\\subsection{Efficient Fine-Tuning of Large Language Models}\n\nEfficient fine-tuning methods have emerged to address the computational burden of full fine-tuning, especially for large language models. \\citet{jeyaraj2026parameterefficient} reviewed various PEFT techniques, categorizing them into additive, reparameterization, quantization-aware, selective/sparse, gradient-projection, and mixture-of-experts approaches. They noted that LoRA and its derivatives like AdaLoRA and DoRA are popular but limited by the single-adapter-per-layer design. \\citet{xu2026parameterefficient} provided a taxonomy of PEFT methods, including LoRA, DyLoRA, and AdaLoRA, emphasizing the need for more flexible and adaptive solutions. \\citet{chu2025rethinking} introduced the idea of collaborative pre-training for federated downstream tasks, highlighting the challenges in adapting large language models to heterogeneous tasks and client resources. \\citet{tian2024hydralora} proposed HydraLoRA, an asymmetric LoRA architecture, to address the limitations of uniform low-rank adaptation, but it still uses a single adapter per layer.\n\n\\subsection{Token-Routed Mixture of Experts}\n\nRouteLoRA introduces a token-routed mixture of low-rank experts, which is a significant departure from existing methods. Unlike LoRA and DoRA, which apply the same low-rank adapter to every token, RouteLoRA attaches a small pool of \\( K \\) low-rank experts to every attention and MLP projection. A lightweight token-level router selects which experts update each token, allowing for more flexible and task-specific adaptation. This design addresses the limitations of single-adapter-per-layer methods, enabling better cross-task transfer and improved accuracy in multi-task scenarios. RouteLoRA's balancing loss and zero-init scheme ensure stable routing without the need for warm-up, making it a practical and efficient solution for multi-task instruction tuning.",
+  "stats": {
+    "queries": 17,
+    "seed_titles": 12,
+    "candidates_raw": 102,
+    "seeds_verified": 0,
+    "verified": 89,
+    "papers_indexed": 20,
+    "papers_fulltext": 8,
+    "chunks": 488,
+    "selected": 20
+  }
+}

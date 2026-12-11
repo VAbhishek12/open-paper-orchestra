@@ -1,0 +1,204 @@
+% =====================================================================
+\section{Backend, Dashboard and MCP}
+
+\subsection{Python concurrency in one page}
+An AI backend spends most of its time \emph{waiting}: for a model, a search API, a compiler. How you wait matters.
+\begin{table}[!htbp]
+\centering\small
+\caption{Three ways to do several things at once in Python}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Tool} & \textbf{Good for} & \textbf{In this project} \\
+\midrule
+Threads & Waiting on network or disk (the GIL is released while waiting) & Paper jobs, parallel searches, parallel
+graph branches \\
+\code{async}/\code{await} & Many open connections on one thread & FastAPI routes and the SSE stream \\
+Processes & Heavy CPU work, or running untrusted code apart & \code{pdflatex}, model-written plotting code \\
+\bottomrule
+\end{tabularx}
+\end{table}
+The \textbf{GIL} (global interpreter lock) lets only one thread run Python code at a time, but it is released while a
+thread waits for I/O. So threads are fine for calling APIs. Shared objects still need locks.
+
+\begin{pitfall}
+Never run a 40-minute job inside a request handler. The request would time out and block the server. Start the job
+in the background, return a job ID at once, and let the client follow progress separately.
+\end{pitfall}
+
+\subsection{FastAPI and Pydantic}
+FastAPI turns typed Python functions into a web API with input checking and interactive docs at \code{/docs}.
+Pydantic models describe and check the request body:
+\begin{lstlisting}
+class JobRequest(BaseModel):
+    idea: str = Field(..., min_length=20, max_length=40_000)
+    experimental_log: str = Field(..., min_length=20, max_length=60_000)
+    profile: str = "cloud"
+    api_keys: dict[str, str] = {}          # used for this job only, never saved
+    refine_iterations: int | None = Field(None, ge=0, le=5)
+    approve_outline: bool = False
+\end{lstlisting}
+A request that breaks these rules gets a clear 422 error before any code runs.
+
+\subsection{The life of a job}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[yscale=0.8]
+\foreach \x/\n in {0/Browser, 4/FastAPI, 8/Worker thread, 12/Agents (graph)} {
+  \node[box, minimum width=24mm] at (\x,0) {\n};
+  \draw[black!40, dashed] (\x,-0.5) -- (\x,-9.3);
+}
+\draw[arr] (0,-1) -- node[lbl, above]{POST /api/jobs} (4,-1);
+\draw[arr] (4,-1.6) -- node[lbl, above]{check keys, make folder} (8,-1.6);
+\draw[arr] (4,-2.2) -- node[lbl, above]{\{id, status: queued\}} (0,-2.2);
+\draw[arr] (0,-3) -- node[lbl, above]{GET /events (SSE)} (4,-3);
+\draw[arr] (8,-3.6) -- node[lbl, above]{run graph} (12,-3.6);
+\draw[arr] (12,-4.4) -- node[lbl, above]{event: stage, llm\_call, ...} (8,-4.4);
+\draw[arr] (4,-5) -- node[lbl, above]{data: \{...\} (streamed)} (0,-5);
+\draw[arr] (12,-5.8) -- node[lbl, above]{interrupt: outline} (8,-5.8);
+\draw[arr] (4,-6.4) -- node[lbl, above]{status: awaiting approval} (0,-6.4);
+\draw[arr] (0,-7.2) -- node[lbl, above]{POST /approve} (4,-7.2);
+\draw[arr] (8,-7.8) -- node[lbl, above]{resume(answer)} (12,-7.8);
+\draw[arr] (4,-8.8) -- node[lbl, above]{status: done; end} (0,-8.8);
+\end{tikzpicture}
+\caption{Sequence of a job with outline approval.}
+\end{figure}
+
+\begin{project}
+\code{server/app.py}: \code{create\_job()} checks the request, runs a \emph{preflight} (is any model reachable for the
+outline, writer and reviewer roles?), creates the run folder and starts a thread. The \code{Job} object stores events
+in a list (and in \code{events.jsonl}). A semaphore allows at most \code{MAX\_CONCURRENT\_JOBS} running at once; others
+wait as ``queued''. The approval waits on a \code{threading.Event} with a timeout (30 minutes by default), after which
+the outline is used as it is.
+\end{project}
+
+\subsection{Streaming progress: polling, SSE or WebSockets}
+\begin{table}[!htbp]
+\centering\small
+\caption{Ways to push progress to a browser}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Method} & \textbf{How} & \textbf{When} \\
+\midrule
+Polling & Browser asks every few seconds & Simplest; wasteful; delayed \\
+Server-Sent Events & One long HTTP response; server writes \code{data: ...} lines & One-way updates, like
+progress or token streaming. Used here. \\
+WebSockets & Two-way connection & Chat, collaboration, games \\
+\bottomrule
+\end{tabularx}
+\end{table}
+SSE works through most proxies, reconnects by itself, and is easy to write: an async generator that yields
+\code{"data: \{json\}\textbackslash n\textbackslash n"}. The client opens \code{new EventSource(url)}. This project
+sends a keep-alive comment when idle (so proxies do not close the connection), sets \code{X-Accel-Buffering: no}, and
+lets clients continue from an event number with \code{?since=}.
+
+\subsection{REST design used here}
+\begin{itemize}
+\item Nouns in URLs (\code{/api/jobs}, \code{/api/runs/\{id\}}), verbs as HTTP methods.
+\item Long work returns a job ID at once (202-style pattern), with separate endpoints for status and events.
+\item Clear errors: 400 for bad input with a message that says how to fix it (``Add one of these API keys:
+GEMINI\_API\_KEY, ...''), 404 for unknown IDs, 409 when an action does not fit the state (approving a job that is not
+waiting).
+\item Safe file serving: the run ID must match \code{[A-Za-z0-9\_.-]+} and the resolved file path must be inside the
+run folder, which blocks \code{../../etc/passwd} style attacks. A test checks this.
+\end{itemize}
+
+\subsection{CORS}
+Browsers block a page on one site from reading responses from another site unless that other site allows it. This is
+CORS (cross-origin resource sharing). When the dashboard is on GitHub Pages and the backend on Render, they are
+different sites, so the backend must send \code{Access-Control-Allow-Origin} for the dashboard's address. In this
+project you set \code{ALLOWED\_ORIGINS}; nothing is allowed by default. Never use \code{*} together with cookies or
+credentials.
+
+\subsection{The dashboard}
+The dashboard is a single page in plain JavaScript: no framework and no build step, so it can be hosted anywhere as
+static files. It uses hash routes (\code{\#/runs}, \code{\#/run/ID}, \code{\#/job/ID}) and draws charts as SVG with a
+small helper (\code{charts.js}). The backend address comes from \code{static/config.js}; empty means ``same server''.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Dashboard pages}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Page} & \textbf{What you see} \\
+\midrule
+New paper & Form for idea, log, guidelines; demo button; profile (cloud/local); options; own API key; approval switch \\
+Job & Live graph with the active step, log, model calls, timer; outline editor when paused \\
+Runs & Every finished run with score, citations, time, tokens \\
+Run detail & PDF viewer, scores per version, citation stats, figures, citation list, outline, all files \\
+Metrics & Averages across runs, charts of scores and cost per agent, latest evaluation \\
+How it works & The real graph diagram, generated from the code \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{project}
+When building a demo for customers, a dashboard that shows the agents \emph{working} (which step, which model, how
+many tokens, what the reviewer said) builds trust much faster than a final PDF alone. People trust what they can
+watch and check.
+\end{project}
+
+\subsection{MCP: the Model Context Protocol}
+MCP is an open standard for connecting AI applications to tools and data. Instead of writing a custom integration for
+every app, you write one MCP server and any MCP client (Claude Desktop, Claude Code, Cursor, IDE plugins, your own
+agent) can use it.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[user] (h) at (0,0) {MCP client\\(Claude Desktop,\\Cursor, an agent)};
+\node[box] (s) at (5,0) {MCP server\\\code{orchestra/mcp\_server.py}};
+\node[tool] (t1) at (10,1.2) {search\_literature};
+\node[tool] (t2) at (10,0.4) {verify\_citation};
+\node[tool] (t3) at (10,-0.4) {render\_figure};
+\node[tool] (t4) at (10,-1.2) {write\_paper / paper\_status};
+\draw[arr, <->] (h) -- node[lbl, above]{JSON-RPC over stdio} (s);
+\foreach \t in {t1,t2,t3,t4} \draw[arr] (s) -- (\t);
+\end{tikzpicture}
+\caption{The project as an MCP server.}
+\end{figure}
+
+\begin{itemize}
+\item An MCP server can offer \textbf{tools} (functions to call), \textbf{resources} (data to read) and
+\textbf{prompts} (templates).
+\item Transports: \textbf{stdio} (the client starts the server as a local process; used here) and \textbf{HTTP}
+(remote servers, with authentication).
+\item Messages are JSON-RPC. The client lists the tools, shows their descriptions to the model, and sends a call when
+the model picks one.
+\end{itemize}
+
+\begin{lstlisting}
+mcp = FastMCP("paper-orchestra")
+
+@mcp.tool()
+def verify_citation(title: str) -> dict:
+    """Check that a paper title exists (fuzzy title match >= 70 and an abstract). Use this to catch
+    hallucinated references. Returns the matched record or {"verified": false}."""
+    p = lit.verify_title(title)
+    if not p:
+        return {"verified": False, "title": title}
+    return {"verified": True, "title": p["title"], "year": p.get("year"), "doi": p.get("doi")}
+\end{lstlisting}
+
+\begin{pitfall}
+Library names change. In \code{mcp} 2.x, \code{FastMCP} was renamed \code{MCPServer}. The project imports the new
+name and falls back to the old one, so it works with both. Pin versions in production and read release notes.
+\end{pitfall}
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Why are threads fine for calling model APIs, despite the GIL?
+\item Why must a long job not run inside the request handler?
+\item Compare polling, SSE and WebSockets. Why SSE here?
+\item What is CORS and why does it matter when the dashboard and backend are on different hosts?
+\item How does the server stop a request from reading files outside the run folder?
+\item What three things can an MCP server offer, and what are the two transports?
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: How does the dashboard show live progress?} ``Each job runs in a background thread. The agents emit
+events to a tracker: stage start and end, every model call with tokens and time, figures, review scores. The job
+stores them and an async endpoint streams them as Server-Sent Events. The browser just opens an EventSource. When the
+graph pauses for approval, the status event switches the page to an outline editor, and the approve button posts back
+to resume the graph.''
+\end{interview}

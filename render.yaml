@@ -1,0 +1,24 @@
+# Render blueprint: free Docker web service for the backend (API + built-in dashboard).
+# Render dashboard -> New -> Blueprint -> pick this repo. Then fill the secret values it asks for.
+services:
+  - type: web
+    name: paper-orchestra
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: MAX_CONCURRENT_JOBS
+        value: "1"
+      - key: ALLOWED_ORIGINS        # your GitHub Pages address, e.g. https://YOUR-NAME.github.io
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SEMANTIC_SCHOLAR_API_KEY
+        sync: false

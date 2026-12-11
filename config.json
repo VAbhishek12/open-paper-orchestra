@@ -1,0 +1,67 @@
+{
+  "_comment": "Free cloud profile, models tested on 2026-12-11. Each role is a fallback chain of provider:model, tried in order. The reviewer starts with a different model family than the writer. Free catalogues change often: run docs/check_models.py to see which names still work.",
+  "models": {
+    "outline": [
+      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+      "gemini:gemini-3.5-flash",
+      "nvidia:minimaxai/minimax-m3.1-flash"
+    ],
+    "literature": [
+      "gemini:gemini-flash-lite-latest",
+      "nvidia:minimaxai/minimax-m3.1-flash",
+      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+    ],
+    "plot": [
+      "nvidia:minimaxai/minimax-m3.1-flash",
+      "gemini:gemini-flash-lite-latest",
+      "nvidia:nvidia/nemotron-3-ultra-550b-a55b"
+    ],
+    "vision": [
+      "gemini:gemini-flash-lite-latest",
+      "gemini:gemini-3.5-flash",
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "openrouter:nvidia/nemotron-3.5-super-vl:free"
+    ],
+    "writer": [
+      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+      "gemini:gemini-3.5-flash",
+      "nvidia:mistralai/mistral-large-4-1t-a52b"
+    ],
+    "reviewer": [
+      "gemini:gemini-3.5-flash",
+      "nvidia:z-ai/glm-5.3-flash",
+      "nvidia:moonshotai/kimi-k3.1-pro",
+      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+    ],
+    "refiner": [
+      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+      "gemini:gemini-3.5-flash",
+      "nvidia:mistralai/mistral-large-4-1t-a52b"
+    ]
+  },
+  "temperature": 0.75,
+  "max_tokens": 4096,
+  "section_max_tokens": 6000,
+  "venue": "ICLR",
+  "rag": {
+    "enabled": true,
+    "fulltext_papers": 8,
+    "top_k": 4,
+    "embeddings": "gemini:gemini-embedding-001"
+  },
+  "cutoff_date": null,
+  "max_figures": 4,
+  "plot_critique_rounds": 2,
+  "plot_workers": 2,
+  "papers_per_query": 8,
+  "max_citations": 35,
+  "citation_coverage": 0.9,
+  "lit_workers": 4,
+  "n_reviewers": 2,
+  "review_temperature": 0.3,
+  "refine_iterations": 3,
+  "latex_fix_attempts": 3
+}

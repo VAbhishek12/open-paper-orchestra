@@ -1,0 +1,24 @@
+[project]
+name = "open-paper-orchestra"
+version = "1.0.0"
+description = "Multi-agent AI research-paper writer (LangGraph) on free and open models"
+requires-python = ">=3.10"
+readme = "README.md"
+license = { text = "MIT" }
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+extend-exclude = ["runs", "examples", "docs/overleaf/code"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E731", "E741", "B008", "B023"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"orchestra/agents.py" = ["E501"]  # long prompt strings
+"orchestra/figures.py" = ["E501"]
+"eval/run_eval.py" = ["E501"]

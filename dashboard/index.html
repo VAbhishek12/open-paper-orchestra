@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open PaperOrchestra · Dashboard</title>
+  <link rel="stylesheet" href="static/styles.css?v=2">
+</head>
+<body>
+<div class="app">
+  <nav class="side">
+    <div class="brand">Open PaperOrchestra</div>
+    <div class="brand-sub">Multi-agent paper writer on free and open models</div>
+    <a href="#/new" data-nav="new">✏️ New paper</a>
+    <a href="#/runs" data-nav="runs">📄 Runs</a>
+    <a href="#/metrics" data-nav="metrics">📊 Metrics</a>
+    <a href="#/about" data-nav="about">🧭 How it works</a>
+    <div class="foot">
+      <div class="row" style="justify-content:space-between">
+        <span id="health">…</span>
+        <button id="theme" title="Toggle light or dark theme" style="padding:4px 10px">◐</button>
+      </div>
+    </div>
+  </nav>
+  <main id="view"></main>
+</div>
+<div class="tooltip" id="tip" role="tooltip"></div>
+<!-- ?v= makes browsers fetch new files after an update; raise it when you change the dashboard -->
+<script src="static/config.js?v=2"></script>
+<script src="static/charts.js?v=2"></script>
+<script src="static/app.js?v=2"></script>
+</body>
+</html>

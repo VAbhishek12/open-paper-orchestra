@@ -1,0 +1,12 @@
+.env
+.git
+.claude
+runs/
+**/__pycache__
+.pytest_cache
+.ruff_cache
+docs/build/
+eval/results/*.md
+*.aux
+*.blg
+*.out

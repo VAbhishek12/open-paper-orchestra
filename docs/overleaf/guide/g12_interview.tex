@@ -1,0 +1,241 @@
+% =====================================================================
+\section{Interview Preparation}
+
+\subsection{How to answer}
+\begin{itemize}
+\item \textbf{Answer first, then explain.} Start with one sentence that answers the question, then give the reason,
+then one example from the project.
+\item \textbf{Use numbers}, but only real ones from \code{metrics.json} and the results table.
+\item \textbf{Say the trade-off.} ``I chose X because of Y; the cost is Z; if A changed I'd pick B.''
+\item \textbf{Be honest about limits.} ``The reviewer is a model, so I treat its score as a signal.'' Honesty about
+limits makes the rest of what you say believable.
+\item \textbf{Draw.} In system design rounds, draw the flowcharts from this guide.
+\end{itemize}
+
+\subsection{Questions about the project}
+\begin{enumerate}[label=\textbf{P\arabic*.}, leftmargin=*]
+\item \textbf{Walk me through the architecture.} Use the 2-minute pitch (Chapter~1) and draw Fig.~\ref{fig:lg}.
+\item \textbf{Why five agents and not one big prompt?} Each job needs different inputs, rules and sometimes a
+different model (vision for figures, reasoning for review). Short focused prompts are more reliable, parts can run in
+parallel, and checks can sit between steps. It also makes each part testable and replaceable.
+\item \textbf{How do you stop made-up citations?} Search only real databases; verify suggested titles by fuzzy match;
+give the writer only verified keys; remove any other key from the text and count it; RAG gives real passages.
+\item \textbf{What does RAG add here?} The writer sees what cited papers actually say, not just titles, so claims
+about other work are grounded. Retrieval is hybrid (BM25 plus optional embeddings, merged with RRF), limited to two
+chunks per paper, and every query is logged.
+\item \textbf{Why the accept/revert rule?} Self-editing often makes text worse. Keeping a change only if the score
+rises protects quality, and stopping on a drop saves cost.
+\item \textbf{What if the reviewer is wrong?} It can be. Use a different, stronger model as reviewer, low
+temperature, several reviewers, and check against human ratings on a sample. The rule limits damage but does not fix
+a weak judge.
+\item \textbf{How do you handle provider failures?} Per-role fallback chains across providers, retries with growing
+waits for 429 and 5xx, a preflight check before starting, and every fallback is logged.
+\item \textbf{Why LangGraph?} Parallel branches with a join, a loop with exits, checkpointed state and human
+approval with interrupt, and a diagram from the real code.
+\item \textbf{How is human approval implemented?} \code{interrupt()} in a node saves state and stops; the server marks
+the job as waiting; the dashboard shows an editor; approval sends \code{Command(resume=outline)}.
+\item \textbf{How do you know it works?} Offline tests for code paths, run metrics for quality, grounding, reliability,
+cost and speed, and an eval script to compare setups.
+\item \textbf{What would you improve first?} Claim-level citation checking, a reranker, a job queue with persistent
+storage, and human-rated eval cases.
+\item \textbf{What was hard?} The silent context cut in Ollama; LaTeX that small models break; rate limits; keeping
+parallel threads safe (matplotlib lock, per-thread stage names).
+\item \textbf{How long does a run take and what does it cost?} About 35--60 minutes on a laptop with a 7B model;
+on free cloud tiers it is faster and costs nothing; tokens per agent are in \code{metrics.json}.
+\item \textbf{Is this ethical?} It is a drafting assistant. Authors must check every claim and citation and follow
+their venue's rules on AI help. The system refuses to invent numbers and marks the demo data as synthetic.
+\item \textbf{How is it different from Google's version?} Same five-agent design; free models and search instead of
+Gemini and Google Search; RAG over full texts; dashboard, API, MCP, metrics, tests and free hosting added.
+\end{enumerate}
+
+\subsection{LLM and prompting questions}
+\begin{enumerate}[label=\textbf{L\arabic*.}, leftmargin=*]
+\item \textbf{What is a token and why care?} A word piece; it sets limits, cost and speed.
+\item \textbf{What does temperature do?} Controls randomness; low for exact jobs, higher for writing.
+\item \textbf{Why do models hallucinate?} They produce likely text, not checked facts. Ground, restrict, verify.
+\item \textbf{What is ``lost in the middle''?} Models miss facts in the middle of long prompts; put key parts at the
+start or end and keep prompts short.
+\item \textbf{How do you get valid JSON?} Schema in prompt, JSON mode, defensive parsing, retry with error, validate.
+\item \textbf{Fine-tuning versus RAG versus prompting?} Prompting first; RAG for facts from documents; fine-tuning
+for behaviour, style or a narrow skill, or to make a small model do one job well.
+\item \textbf{What is a reasoning model and when to use one?} A model trained to think in steps before answering;
+good for review, maths and planning; slower and pricier for simple tasks.
+\item \textbf{How do you reduce latency?} Smaller models for easy steps, parallel calls, shorter prompts, caching,
+streaming.
+\item \textbf{How do you reduce cost?} Same as latency plus limits on loops and tokens, and measuring cost per agent.
+\item \textbf{What is prompt injection and how do you defend?} Untrusted text that gives the model orders. Mark it as
+data, minimise the model's powers, check outputs, require a person for risky actions.
+\end{enumerate}
+
+\subsection{Agent and multi-agent questions}
+\begin{enumerate}[label=\textbf{A\arabic*.}, leftmargin=*]
+\item \textbf{What is an agent?} Model + tools + loop + state + goal and limits.
+\item \textbf{Workflow or agent?} Workflow when steps are known (cheaper, testable); agent when they are not.
+\item \textbf{Explain ReAct.} Think, act with a tool, observe, repeat until done.
+\item \textbf{How does function calling work?} You describe tools with JSON schemas; the model returns a call; your
+code runs it and sends back the result.
+\item \textbf{Name multi-agent patterns.} Pipeline, supervisor/orchestrator--workers, maker--critic, debate, swarm.
+\item \textbf{How do agents share information?} A typed shared state with clear owners for each key, not loose chat.
+\item \textbf{How do you stop runaway agents?} Round limits, recursion limits, time and token budgets, stop rules.
+\item \textbf{Why does self-reflection often fail?} Same model, same blind spots. Use a different model, a different
+view of the output, or outside facts like compiler errors.
+\item \textbf{When do you add a human?} Before costly or irreversible steps, and where mistakes are expensive.
+\item \textbf{What is MCP?} An open standard for exposing tools, resources and prompts to any AI client over stdio
+or HTTP.
+\item \textbf{What is agent memory?} Short-term (state, prompt), long-term (saved between runs), shared (graph
+state).
+\item \textbf{How do you evaluate an agent?} Final outcome (task success), path (right tools, steps, cost), and
+safety (no forbidden actions), on a fixed set of tasks.
+\end{enumerate}
+
+\subsection{RAG questions}
+\begin{enumerate}[label=\textbf{R\arabic*.}, leftmargin=*]
+\item \textbf{Explain RAG.} Retrieve relevant passages, then generate with them in the prompt, citing sources.
+\item \textbf{How do you choose chunk size?} Start around 150--400 words with overlap; test recall on a labelled set;
+smaller for precise facts, larger for context.
+\item \textbf{BM25 or embeddings?} Both: BM25 for exact terms, embeddings for meaning, merged with RRF.
+\item \textbf{What is a reranker?} A model that reads query and passage together to rescore the top results.
+\item \textbf{How do you evaluate RAG?} Retrieval: recall@k, precision@k, MRR. Generation: faithfulness, relevance.
+\item \textbf{Retrieved the right chunk but the answer is wrong. What now?} It is a generation problem: put evidence
+nearer the task, fewer passages, ask for citations, lower temperature, stronger model.
+\item \textbf{How do you handle access control?} Filter by the user's permissions before ranking, never after.
+\item \textbf{What vector DB would you use?} pgvector if they already run Postgres; a managed store at large scale;
+in-memory for small sets, as here.
+\item \textbf{What is HyDE?} Search with a model-written hypothetical answer instead of the raw question.
+\item \textbf{How do you keep the index fresh?} Re-index on change, store dates and versions, filter by date.
+\end{enumerate}
+
+\subsection{Engineering and system design questions}
+\begin{enumerate}[label=\textbf{S\arabic*.}, leftmargin=*]
+\item \textbf{How does the backend run long jobs?} Background threads, a semaphore for concurrency, job ID returned at
+once, progress over SSE.
+\item \textbf{Why SSE?} One-way updates over plain HTTP with automatic reconnect.
+\item \textbf{Scale to 1,000 users?} Queue + workers, Postgres + object storage, Postgres checkpoints, Redis pub/sub
+for events, LLM gateway, caching, quotas, tracing (Chapter~10).
+\item \textbf{How do you secure it?} Secrets in env, path checks, input limits, CORS allow-list, untrusted text as
+data, sandbox for model code, per-user limits.
+\item \textbf{How do you test it?} Unit tests on pure functions, fakes for models and agents, API tests with
+TestClient, CI on every push.
+\item \textbf{What do you monitor in production?} Error rate, fallback rate, p95 latency per agent, tokens and cost
+per job, quality scores, user feedback.
+\item \textbf{How do you deploy?} Docker image; Render for the backend, GitHub Pages for the dashboard; env vars for
+keys; health check; CI before deploy.
+\item \textbf{What breaks on free hosting?} Sleep after idle, wiped disk, low RAM; ship a sample run, download
+results, one job at a time.
+\end{enumerate}
+
+\subsection{Behavioural questions with STAR stories}
+STAR means \textbf{S}ituation, \textbf{T}ask, \textbf{A}ction, \textbf{R}esult. Keep each story under two minutes.
+
+\textbf{Story 1: A bug nobody could see.}
+\emph{S:} The local writer ignored citation rules on long sections. \emph{T:} Find out why, without paid tools.
+\emph{A:} Logged prompt sizes per call, compared with the context size Ollama reported, found the OpenAI-style
+endpoint ignored the setting, switched to the native API with a 16k context and added a check. \emph{R:} Citation
+rules were followed again and the run produced a clean paper; I now always log what the model actually receives.
+
+\textbf{Story 2: Working within hard limits.}
+\emph{S:} Free APIs rate-limit and go down. \emph{T:} Make a 40-minute job finish reliably. \emph{A:} Built per-role
+fallback chains across providers, retries with growing waits, a preflight check and fallback logging; added a local
+profile that needs no keys. \emph{R:} Jobs keep going when one provider fails, and the dashboard shows how often
+backups are used.
+
+\textbf{Story 3: Making AI output trustworthy.}
+\emph{S:} Models invent references. \emph{T:} Every citation in the PDF must be real. \emph{A:} Verified search,
+fuzzy title check, a closed list of keys for the writer, removal and counting of unknown keys, and RAG over full
+texts. \emph{R:} Every citation in the final papers points to a real, verified paper; about \RESUMEprecision{} of the
+keys the model wrote were valid before cleanup.
+
+\textbf{Story 4: Choosing code over the model.}
+\emph{S:} LaTeX often failed with ``Extra alignment tab''. \emph{T:} Get a PDF without endless model retries.
+\emph{A:} Read the errors, saw rows with more cells than the table spec, wrote a small function that widens the spec.
+\emph{R:} The failing paper compiled at once; fewer model calls; the lesson is to fix with code whatever code can fix.
+
+\subsection{The resume entry}
+\begin{tcolorbox}[colback=white, colframe=black!40, boxrule=0.5pt, arc=2pt]
+\small
+\textbf{Open PaperOrchestra: multi-agent research-paper writer on free models}
+\hfill \emph{Python, LangGraph, RAG, FastAPI, MCP, Docker}
+\begin{itemize}[leftmargin=*]
+\item Rebuilt Google's PaperOrchestra as a 5-agent LangGraph system (planning, parallel plotting and literature search,
+writing, review-and-refine loop with accept/revert rule and human approval) running only on free or local models.
+\item Grounded every citation: verified search over Semantic Scholar, OpenAlex and arXiv, fuzzy title checks and hybrid
+RAG (BM25 + embeddings, reciprocal rank fusion) over full texts; \RESUMEprecision{} citation key precision before
+automatic cleanup.
+\item Built a FastAPI backend with live agent streaming (SSE), outline approval, a dashboard, an MCP server, and
+per-run telemetry (tokens, p95 latency, fallbacks, compile rate) with an evaluation script.
+\item Shipped with Docker on free hosting (Render + GitHub Pages), CI tests with fake models, and per-role fallback
+chains across 6 model providers.
+\end{itemize}
+\end{tcolorbox}
+Change the numbers to your latest results table before you send your resume. Add the GitHub link and the live
+dashboard link.
+
+\subsection{Study plan}
+\begin{table}[!htbp]
+\centering\small
+\caption{Four weeks, about 1.5 hours a day}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Week} & \textbf{Do} \\
+\midrule
+1 & Chapters 1--3. Run the project locally. Read \code{llm.py} and \code{agents.py}. Change one prompt and see what
+changes. Practise the 30-second and 2-minute pitch daily. \\
+2 & Chapters 4--6. Read \code{graph.py}, \code{pipeline.py}, \code{rag.py}. Draw the graph from memory. Build a tiny
+RAG over five PDFs of your choice. Answer questions A1--A12 and R1--R10 out loud. \\
+3 & Chapters 7--10. Read \code{server/app.py}, \code{metrics.py}, the tests. Add one test. Deploy to Render and GitHub
+Pages. Practise the 1,000-user design on paper. \\
+4 & Chapters 11--12. Practise all customer scenarios and STAR stories with a timer. Do two mock interviews. Update
+the resume with your real numbers. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Glossary}
+\begin{longtable}{p{0.22\linewidth}p{0.72\linewidth}}
+\toprule
+\textbf{Term} & \textbf{Meaning} \\
+\midrule
+\endhead
+Agent & Model + tools + loop + state + goal and limits. \\
+BM25 & Keyword ranking that rewards rare query words and does not over-reward long text. \\
+Checkpoint & Saved graph state after a step, so a run can pause or resume. \\
+Chunk & A small piece of a document used for search. \\
+Context window & How many tokens a model can look at at once. \\
+CORS & Browser rule about which sites may call an API. \\
+Embedding & A vector that stands for the meaning of a text. \\
+Eval set & A fixed list of inputs and grading rules used to compare versions. \\
+Fallback chain & Ordered list of models tried until one works. \\
+FDE & Forward Deployed Engineer. \\
+Fan-out / fan-in & Starting steps in parallel / waiting for all of them. \\
+Function calling & The model asks your code to run a described function. \\
+Grounding & Making output rest on given sources. \\
+Hallucination & Confident but false output. \\
+Human in the loop & A person approves or edits at chosen points. \\
+Interrupt & LangGraph's way to pause a graph and wait for input. \\
+LLM-as-judge & A model scoring another model's output with a rubric. \\
+MCP & Model Context Protocol, a standard for tools and data for AI clients. \\
+p50 / p95 & Median / 95th percentile, used for latency. \\
+Prompt injection & Untrusted text that tries to give the model orders. \\
+Quantization & Storing model weights with fewer bits to save memory. \\
+RAG & Retrieval-augmented generation. \\
+ReAct & Reason, act, observe loop for agents. \\
+Reducer & Rule for combining updates to one state key. \\
+Reranker & Model that rescores search results by reading query and passage together. \\
+RRF & Reciprocal Rank Fusion, merges several rankings. \\
+SSE & Server-Sent Events, one-way streaming from server to browser. \\
+State & The shared data passed between graph nodes. \\
+Temperature & Sampling setting for randomness. \\
+Token & A word piece; the unit of model input, output and pricing. \\
+Vector database & Store that finds nearest vectors fast. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Final checklist before an interview}
+\begin{itemize}
+\item[$\square$] I can give the 30-second and 2-minute pitch without notes.
+\item[$\square$] I can draw the agent graph, the RAG pipeline and the 1,000-user design.
+\item[$\square$] I know my real numbers from the latest results table.
+\item[$\square$] I have the live dashboard and GitHub links ready, and the demo works (wake the free server first).
+\item[$\square$] I can tell all four STAR stories in under two minutes each.
+\item[$\square$] I can name three limits of my project and how I would fix them.
+\end{itemize}

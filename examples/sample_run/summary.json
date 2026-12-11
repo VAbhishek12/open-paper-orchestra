@@ -1,0 +1,105 @@
+{
+  "title": "RouteLoRA: Token-Routed Low-Rank Experts for Parameter-Efficient Fine-Tuning",
+  "final": "paper_final.tex",
+  "pdf": true,
+  "score_history": [
+    7.0,
+    7.0
+  ],
+  "final_scores": {
+    "overall": 7.0,
+    "scores": {
+      "soundness": 4.0,
+      "presentation": 3.0,
+      "contribution": 4.0,
+      "clarity": 3.0,
+      "related_work": 4.0
+    },
+    "weaknesses": [
+      {
+        "section": "introduction",
+        "issue": "The introduction could be more concise and focused on the key contributions of the paper.",
+        "suggestion": "Provide a more streamlined introduction that clearly outlines the main contributions and their significance."
+      },
+      {
+        "section": "related_work",
+        "issue": "The related work section is extensive but could be more critical in evaluating the strengths and weaknesses of existing methods.",
+        "suggestion": "Provide a more critical evaluation of existing methods, highlighting their limitations and how RouteLoRA addresses these issues."
+      },
+      {
+        "section": "method",
+        "issue": "The method section could benefit from more detailed explanations of the balancing loss and initialization scheme.",
+        "suggestion": "Provide more detailed explanations and theoretical justifications for the balancing loss and initialization scheme."
+      },
+      {
+        "section": "experiments",
+        "issue": "The experiments could be more rigorous, with a larger number of tasks and a more diverse set of baselines.",
+        "suggestion": "Include a wider range of tasks and baselines to provide a more comprehensive evaluation of the method."
+      },
+      {
+        "section": "conclusion",
+        "issue": "The conclusion could be more forward-looking, discussing potential future work and applications.",
+        "suggestion": "Expand the conclusion to discuss potential future work and applications, and provide a more forward-looking perspective."
+      }
+    ],
+    "raw": [
+      {
+        "summary": "The paper introduces RouteLoRA, a novel method for parameter-efficient fine-tuning of large language models, which addresses the underfitting issue in multi-task instruction tuning. The method uses a small pool of low-rank experts and a token-level router to dynamically route tokens to the most appropriate experts, achieving better performance than LoRA and DoRA at an equal parameter budget. The paper is well-structured and provides a comprehensive overview of related work, method, and experiments. However, there are some areas where the paper could be improved, particularly in terms of clarity and experimental rigour.",
+        "strengths": [
+          "Clear introduction and overview of the problem",
+          "Comprehensive related work section",
+          "Well-defined method with detailed explanations",
+          "Robust experimental setup and results",
+          "Potential for practical application"
+        ],
+        "weaknesses": [
+          {
+            "section": "introduction",
+            "issue": "The introduction could be more concise and focused on the key contributions of the paper.",
+            "suggestion": "Provide a more streamlined introduction that clearly outlines the main contributions and their significance."
+          },
+          {
+            "section": "related_work",
+            "issue": "The related work section is extensive but could be more critical in evaluating the strengths and weaknesses of existing methods.",
+            "suggestion": "Provide a more critical evaluation of existing methods, highlighting their limitations and how RouteLoRA addresses these issues."
+          },
+          {
+            "section": "method",
+            "issue": "The method section could benefit from more detailed explanations of the balancing loss and initialization scheme.",
+            "suggestion": "Provide more detailed explanations and theoretical justifications for the balancing loss and initialization scheme."
+          },
+          {
+            "section": "experiments",
+            "issue": "The experiments could be more rigorous, with a larger number of tasks and a more diverse set of baselines.",
+            "suggestion": "Include a wider range of tasks and baselines to provide a more comprehensive evaluation of the method."
+          },
+          {
+            "section": "conclusion",
+            "issue": "The conclusion could be more forward-looking, discussing potential future work and applications.",
+            "suggestion": "Expand the conclusion to discuss potential future work and applications, and provide a more forward-looking perspective."
+          }
+        ],
+        "scores": {
+          "soundness": 4,
+          "presentation": 3,
+          "contribution": 4,
+          "clarity": 3,
+          "related_work": 4
+        },
+        "overall": 7,
+        "decision": "accept"
+      }
+    ]
+  },
+  "stop_reason": "v1 scored lower; reverted",
+  "llm_calls": {
+    "outline": 1,
+    "literature": 4,
+    "plot": 2,
+    "vision": 2,
+    "writer": 8,
+    "reviewer": 2,
+    "refiner": 5
+  },
+  "minutes": 37.8
+}

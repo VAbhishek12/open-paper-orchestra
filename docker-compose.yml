@@ -1,0 +1,20 @@
+# Local stack: dashboard + API, optionally with Ollama for fully local models.
+#   docker compose up --build            -> http://localhost:7860
+#   docker compose --profile local up    -> also starts Ollama (then: docker compose exec ollama ollama pull qwen2.5:7b)
+services:
+  app:
+    build: .
+    ports: ["7860:7860"]
+    env_file: [.env]
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434/v1
+    volumes:
+      - ./runs:/home/user/app/runs
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local"]
+    ports: ["11434:11434"]
+    volumes:
+      - ollama:/root/.ollama
+volumes:
+  ollama:

@@ -1,0 +1,239 @@
+"""Provider-agnostic LLM client for free / open OpenAI-compatible endpoints.
+
+Every provider below speaks the OpenAI `/chat/completions` protocol, so one
+small client covers all of them. Each agent role is configured with an ordered
+*fallback chain* of "provider:model" strings; if one hits a rate limit or
+errors, the next one is tried.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+
+import requests
+
+PROVIDERS = {
+    # name: (base_url, env var holding the key or None)
+    "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+    "cerebras": ("https://api.cerebras.ai/v1", "CEREBRAS_API_KEY"),
+    "mistral": ("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
+    "ollama": (os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434/v1"), None),
+    "lmstudio": ("http://localhost:1234/v1", None),
+}
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+def load_dotenv(path: str | Path = ".env") -> None:
+    """Minimal .env loader (no external dependency)."""
+    p = Path(path)
+    if not p.exists():
+        return
+    for line in p.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def _image_part(path: str | Path) -> dict:
+    data = base64.b64encode(Path(path).read_bytes()).decode()
+    return {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}
+
+
+_THINK_RE = re.compile(r"<think>.*?</think>", re.S)
+
+
+class LLM:
+    """Calls a chain of provider:model specs with retry + fallback."""
+
+    def __init__(self, chain: list[str], temperature: float = 0.7,
+                 max_tokens: int = 4096, timeout: int = 600, log=None,
+                 role: str = "llm", tracker=None, keys: dict | None = None):
+        if isinstance(chain, str):
+            chain = [chain]
+        self.chain = chain
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self.log = log or (lambda *a: None)
+        self.role = role
+        self.tracker = tracker
+        # per-run API keys ("bring your own key" in the web app); never written to disk or logs
+        self.keys = {k: v for k, v in (keys or {}).items() if v}
+        self.calls = 0
+        self._lock = threading.Lock()
+
+    def _key(self, env: str) -> str | None:
+        return self.keys.get(env) or os.environ.get(env)
+
+    def available(self) -> list[str]:
+        """Specs in the chain whose provider has a key (or needs none)."""
+        out = []
+        for spec in self.chain:
+            provider = spec.partition(":")[0]
+            if provider in PROVIDERS and (PROVIDERS[provider][1] is None or self._key(PROVIDERS[provider][1])):
+                out.append(spec)
+        return out
+
+    # ------------------------------------------------------------------ core
+    def _post(self, spec: str, messages: list[dict], temperature: float,
+              max_tokens: int, json_mode: bool) -> tuple[str, dict]:
+        provider, _, model = spec.partition(":")
+        if provider not in PROVIDERS:
+            raise LLMError(f"unknown provider '{provider}' in '{spec}'")
+        base, key_env = PROVIDERS[provider]
+        headers = {"Content-Type": "application/json"}
+        if key_env:
+            key = self._key(key_env)
+            if not key:
+                raise LLMError(f"{key_env} not set (needed for {spec})")
+            headers["Authorization"] = f"Bearer {key}"
+        if provider == "openrouter":
+            headers["X-Title"] = "open-paper-orchestra"
+        if provider == "ollama":
+            return self._post_ollama(base, model, messages, temperature, max_tokens, json_mode)
+        body = {"model": model, "messages": messages,
+                "temperature": temperature, "max_tokens": max_tokens}
+        if json_mode and provider in ("groq", "gemini", "openrouter", "mistral", "cerebras"):
+            body["response_format"] = {"type": "json_object"}
+        r = requests.post(f"{base}/chat/completions", headers=headers,
+                          json=body, timeout=self.timeout)
+        if r.status_code == 429 or r.status_code >= 500:
+            raise LLMError(f"retryable {r.status_code}: {r.text[:200]}")
+        if r.status_code >= 400:
+            raise LLMError(f"fatal {r.status_code}: {r.text[:300]}")
+        data = r.json()
+        try:
+            content = data["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError):
+            raise LLMError(f"bad response: {str(data)[:300]}") from None
+        return _THINK_RE.sub("", content).strip(), (data.get("usage") or {})
+
+    def _post_ollama(self, base: str, model: str, messages: list[dict], temperature: float,
+                     max_tokens: int, json_mode: bool) -> tuple[str, dict]:
+        """Ollama's native /api/chat. Its OpenAI-compatible endpoint ignores num_ctx, so long prompts
+        would be silently truncated to the default 2-4k token window."""
+        native = []
+        for m in messages:
+            if isinstance(m["content"], list):  # OpenAI image parts -> Ollama "images"
+                text = " ".join(p["text"] for p in m["content"] if p.get("type") == "text")
+                imgs = [p["image_url"]["url"].split(",", 1)[1] for p in m["content"] if p.get("type") == "image_url"]
+                native.append({"role": m["role"], "content": text, "images": imgs})
+            else:
+                native.append(m)
+        body = {"model": model, "messages": native, "stream": False,
+                "options": {"num_ctx": int(os.environ.get("OLLAMA_NUM_CTX", "16384")),
+                            "temperature": temperature, "num_predict": max_tokens}}
+        if json_mode:
+            body["format"] = "json"
+        root = base.rsplit("/v1", 1)[0]
+        r = requests.post(f"{root}/api/chat", json=body, timeout=self.timeout)
+        if r.status_code == 429 or r.status_code >= 500:
+            raise LLMError(f"retryable {r.status_code}: {r.text[:200]}")
+        if r.status_code >= 400:
+            raise LLMError(f"fatal {r.status_code}: {r.text[:300]}")
+        data = r.json()
+        content = (data.get("message") or {}).get("content") or ""
+        usage = {"prompt_tokens": data.get("prompt_eval_count") or 0,
+                 "completion_tokens": data.get("eval_count") or 0}
+        return _THINK_RE.sub("", content).strip(), usage
+
+    def chat(self, prompt: str, system: str | None = None, images=None,
+             temperature: float | None = None, max_tokens: int | None = None,
+             json_mode: bool = False, retries: int = 3) -> str:
+        user_content: str | list = prompt
+        if images:
+            user_content = [{"type": "text", "text": prompt}] + [_image_part(i) for i in images]
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": user_content})
+        temp = self.temperature if temperature is None else temperature
+        mt = max_tokens or self.max_tokens
+        errors = []
+        prompt_chars = sum(len(m["content"]) if isinstance(m["content"], str) else len(prompt)
+                           for m in messages)
+        for pos, spec in enumerate(self.chain):
+            for attempt in range(retries):
+                t = time.time()
+                try:
+                    with self._lock:
+                        self.calls += 1
+                    out, u = self._post(spec, messages, temp, mt, json_mode)
+                    if not out:
+                        raise LLMError("empty response")
+                    if self.tracker is not None:
+                        est = not u.get("prompt_tokens")
+                        self.tracker.llm_call(
+                            self.role, spec, time.time() - t, True,
+                            prompt_tokens=int(u.get("prompt_tokens") or prompt_chars // 4),
+                            completion_tokens=int(u.get("completion_tokens") or len(out) // 4),
+                            estimated=est, fallback=pos > 0)
+                    return out
+                except (LLMError, requests.RequestException) as e:
+                    msg = str(e)
+                    errors.append(f"{spec}: {msg[:160]}")
+                    if self.tracker is not None and "not set" not in msg:
+                        self.tracker.llm_call(self.role, spec, time.time() - t, False, error=msg,
+                                              fallback=pos > 0)
+                    if "fatal" in msg or "not set" in msg or "unknown provider" in msg:
+                        break  # don't retry this spec, move to next
+                    if attempt == retries - 1:
+                        break  # last try failed: go to the next model now instead of waiting
+                    wait = 2 ** attempt * 3
+                    self.log(f"   [llm] {spec} failed ({msg[:80]}); retry in {wait}s")
+                    time.sleep(wait)
+        raise LLMError("all models in chain failed:\n  " + "\n  ".join(errors))
+
+    def chat_json(self, prompt: str, system: str | None = None, **kw):
+        """Ask for JSON and parse it robustly (fences, trailing prose...)."""
+        sys_msg = (system or "") + "\nRespond with a single valid JSON object only. No prose, no markdown fences."
+        last = ""
+        for _ in range(3):
+            raw = self.chat(prompt if not last else
+                            prompt + "\n\nYour previous answer was not valid JSON. Return ONLY valid JSON.",
+                            system=sys_msg.strip(), json_mode=True, **kw)
+            obj = extract_json(raw)
+            if obj is not None:
+                return obj
+            last = raw
+        raise LLMError(f"could not parse JSON from model output: {last[:400]}")
+
+
+def extract_json(text: str):
+    text = text.strip()
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m:
+        text = m.group(1).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    # find the outermost {...} or [...]
+    for open_c, close_c in (("{", "}"), ("[", "]")):
+        s = text.find(open_c)
+        e = text.rfind(close_c)
+        if s != -1 and e > s:
+            try:
+                return json.loads(text[s:e + 1])
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
+def strip_fences(text: str) -> str:
+    """Remove ```latex / ```python fences around model output."""
+    m = re.search(r"```[a-zA-Z]*\s*\n(.*?)```", text, re.S)
+    return (m.group(1) if m else text).strip()

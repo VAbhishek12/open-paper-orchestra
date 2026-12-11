@@ -1,0 +1,133 @@
+% =====================================================================
+\section{Start Here}
+
+\subsection{How to use this guide}
+Read the chapters in order the first time. Each one builds on the one before. Keep the project code open next to
+the guide: every \emph{In this project} box tells you which file to look at. Answer the \emph{Check yourself}
+questions without looking back. If you get stuck, read the section again and then read the code. The
+\emph{How to say it in an interview} boxes give short answers you can practise out loud.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Map of this guide}
+\begin{tabularx}{\linewidth}{clY}
+\toprule
+\textbf{Ch.} & \textbf{Topic} & \textbf{You will be able to} \\
+\midrule
+1 & Start here & Explain the project in 30 seconds and in 2 minutes \\
+2 & Language models & Explain tokens, context, sampling, cost, hallucination and model choice \\
+3 & Prompting and structured output & Write prompts that give reliable JSON and grounded text \\
+4 & Agents & Explain what an agent is, common agent patterns and when not to use agents \\
+5 & LangGraph & Build a graph with state, parallel steps, loops, checkpoints and human approval \\
+6 & RAG & Build retrieval with chunking, BM25, embeddings and rank fusion, and measure it \\
+7 & The project's agents & Walk through every agent, its prompts and its safety checks \\
+8 & Backend and interfaces & Explain FastAPI, background jobs, streaming, CORS, the dashboard and MCP \\
+9 & Evaluation and monitoring & Measure quality, cost and speed; test AI code; LLM-as-judge \\
+10 & Deployment, security, scale & Ship with Docker on free hosts; secure it; design it for 1,000 users \\
+11 & Forward Deployed Engineering & Explain the FDE job and handle customer situations \\
+12 & Interview preparation & Answer common questions, tell your stories, write the resume entry \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{The project in 30 seconds}
+\begin{interview}
+``I rebuilt Google's PaperOrchestra, a multi-agent system that writes research papers, using only free models. You
+give it an idea and your experiment results. Five agents plan the paper, draw the charts, find and check real
+citations, write every section and then review and improve the draft. I added retrieval over the full text of the
+cited papers, a live dashboard, an API, an MCP server, metrics on every run, tests and free hosting. It runs end to
+end, even fully offline on a laptop.''
+\end{interview}
+
+\subsection{The project in 2 minutes}
+Use this order: problem, solution, how it works, what was hard, results, what you learned.
+\begin{enumerate}
+\item \textbf{Problem.} Writing a paper takes weeks after the experiments are done. One prompt to one model gives a
+weak paper with made-up references.
+\item \textbf{Solution.} Split the job across five agents, each with one clear task, and add checks between them.
+\item \textbf{How it works.} A LangGraph graph. The outline agent makes a JSON plan. The plotting and literature
+agents run at the same time. Literature search uses free scholarly APIs and only keeps papers that really exist. RAG
+pulls passages from those papers. The writer drafts each section and LaTeX is compiled with automatic repair. A
+reviewer scores the draft and a refiner fixes weak parts, but a change is only kept if the score goes up.
+\item \textbf{Hard parts.} Small models break JSON and LaTeX, so I added validation, repair and retries. Free APIs
+fail, so every agent has a chain of backup models. Ollama was silently cutting prompts at 4,096 tokens; I found it by
+logging prompt sizes and switched to its native API.
+\item \textbf{Results.} Every citation in the final paper is checked against real databases; in our runs about
+\RESUMEprecision{} of the keys the model wrote were valid, and the rest were removed automatically. The paper compiles
+to PDF, and every run records tokens, time and quality metrics.
+\item \textbf{Learned.} Most of the work in agentic systems is not the prompt. It is checks, recovery, measurement
+and making the system easy to watch and control.
+\end{enumerate}
+
+\subsection{The big picture}
+Fig.~\ref{fig:bigpicture} shows how the topics in this guide connect. Everything in the middle column is a skill
+that companies hiring for agentic AI and FDE roles ask about.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[node distance=5mm and 8mm]
+\node[agent, minimum width=36mm] (core) {Open PaperOrchestra};
+\node[box, above left=8mm and 10mm of core, minimum width=30mm] (llm) {Language models\\(Ch. 2, 3)};
+\node[box, above=8mm of core, minimum width=30mm] (ag) {Agents + LangGraph\\(Ch. 4, 5, 7)};
+\node[box, above right=8mm and 10mm of core, minimum width=30mm] (rag) {Retrieval / RAG\\(Ch. 6)};
+\node[box, below left=8mm and 10mm of core, minimum width=30mm] (be) {APIs, dashboard, MCP\\(Ch. 8)};
+\node[box, below=8mm of core, minimum width=30mm] (ev) {Evaluation, monitoring\\(Ch. 9)};
+\node[box, below right=8mm and 10mm of core, minimum width=30mm] (dep) {Deploy, security, scale\\(Ch. 10)};
+\node[user, right=18mm of core] (fde) {FDE skills\\(Ch. 11)};
+\node[user, left=18mm of core] (int) {Interviews\\(Ch. 12)};
+\foreach \n in {llm,ag,rag,be,ev,dep} \draw[arr] (\n) -- (core);
+\draw[arr] (core) -- (fde);
+\draw[arr] (core) -- (int);
+\end{tikzpicture}
+\caption{How the chapters connect to the project.}
+\label{fig:bigpicture}
+\end{figure}
+
+\subsection{What the system does, step by step}
+To keep one running example in your head, here is what happens when you press \emph{Start} on the dashboard with
+the demo inputs:
+\begin{enumerate}
+\item The browser sends the idea, the results log and the options to \code{POST /api/jobs}.
+\item The server checks that at least one model is reachable for the main roles, makes a run folder and starts a
+background thread.
+\item The outline agent writes \code{outline.json}. If you asked for approval, the job pauses and the dashboard shows
+the plan.
+\item After approval, plotting and literature run in parallel. Figures go to \code{figures/}; verified papers go to
+\code{citations.json} and \code{references.bib}; RAG chunks go to \code{rag\_corpus.json}.
+\item The writer drafts the sections. The LaTeX is cleaned and compiled to \code{paper\_v0.pdf}.
+\item The reviewer scores v0. The refiner writes v1. The reviewer scores v1. The better one is kept.
+\item \code{paper\_final.pdf}, \code{metrics.json} and \code{trace.jsonl} are written. The dashboard shows the PDF,
+scores, citations and charts.
+\end{enumerate}
+During all of this, every event is streamed to the browser, so you can watch the agents work.
+
+\subsection{Words you will see often}
+\begin{table}[!htbp]
+\centering\small
+\caption{Quick glossary (a longer one is at the end)}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Word} & \textbf{Meaning} \\
+\midrule
+LLM & Large language model. Predicts the next piece of text. \\
+Token & A piece of a word. Models read, write and charge by tokens. \\
+Agent & A model plus tools plus a loop that decides what to do next. \\
+Tool & A function the model can ask to run, like ``search papers''. \\
+Orchestrator & The code that decides which agent runs when, and passes results between them. \\
+RAG & Retrieval-augmented generation. Look things up first, then write using what you found. \\
+Embedding & A list of numbers that stands for the meaning of a text. Similar texts have similar numbers. \\
+Grounding & Making the model's output rest on real sources instead of memory. \\
+Hallucination & Confident output that is not true, such as a made-up reference. \\
+LLM-as-judge & Using a model to score another model's output. \\
+FDE & Forward Deployed Engineer. An engineer who works with customers to make the product work for them. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Say the 30-second pitch out loud without reading it.
+\item Which two agents run at the same time, and why is that safe?
+\item Name three files that a finished run writes, and what each one holds.
+\end{enumerate}
+\end{selfcheck}
