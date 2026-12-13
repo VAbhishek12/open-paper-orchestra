@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" role="img" aria-label="Open PaperOrchestra: AI helpers that turn your notes into a research paper">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+<radialGradient id="h" cx="0.85" cy="0.4" r="0.6"><stop offset="0" stop-color="#a78bfa" stop-opacity="0.28"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></radialGradient></defs>
+<rect width="1280" height="320" rx="22" fill="#0b0b14"/><rect width="1280" height="320" rx="22" fill="url(#h)"/>
+<path d="M1030 70L1140 120L1085 205L980 160L1030 70M1140 120L1200 60M1085 205L1185 250L1140 120M1085 205L1010 265L980 160" fill="none" stroke="url(#g)" stroke-width="1.5" opacity="0.45"/><circle cx="1030" cy="70" r="7" fill="url(#g)" opacity="0.9"/><circle cx="1140" cy="120" r="11" fill="url(#g)" opacity="0.7"/><circle cx="1085" cy="205" r="6" fill="url(#g)" opacity="0.8"/><circle cx="1200" cy="60" r="5" fill="url(#g)" opacity="0.5"/><circle cx="980" cy="160" r="4" fill="url(#g)" opacity="0.6"/><circle cx="1185" cy="250" r="9" fill="url(#g)" opacity="0.6"/><circle cx="1010" cy="265" r="5" fill="url(#g)" opacity="0.4"/>
+<rect x="72" y="62" width="64" height="6" rx="3" fill="url(#g)"/>
+<text x="70" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="58" font-weight="800" fill="#f5f3ee">Open PaperOrchestra</text>
+<text x="72" y="204" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="27" fill="#c9c7d6">AI helpers that turn your notes into a research paper</text>
+<text x="72" y="264" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="600" fill="url(#g)">LangGraph · FastAPI · RAG · MCP</text>
+</svg>

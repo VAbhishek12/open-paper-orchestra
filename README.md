@@ -1,3 +1,5 @@
+![Open PaperOrchestra](assets/banner.svg)
+
 # Open PaperOrchestra
 
 **A multi-agent system that turns research notes and experiment logs into a compiled LaTeX paper with verified
