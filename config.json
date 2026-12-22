@@ -1,63 +1,79 @@
 {
-  "_comment": "Free cloud profile, models tested on 2026-12-11. Each role is a fallback chain of provider:model, tried in order. The reviewer starts with a different model family than the writer. Free catalogues change often: run docs/check_models.py to see which names still work.",
+  "_comment": "Free cloud profile. Every model here has open weights and is free to call; nothing is paid. Tested on 2026-12-22. Each role is a list of provider:model, tried in order. The reviewer is from a different model family than the writer. Free lists change often: run docs/check_models.py to see which names still work.",
   "models": {
     "outline": [
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
-      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
-      "gemini:gemini-3.5-flash",
-      "nvidia:minimaxai/minimax-m3.1-flash"
+      "nvidia:qwen/qwen4-35b-a3b",
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "openrouter:z-ai/glm-5.3:free",
+      "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
     ],
     "literature": [
-      "gemini:gemini-flash-lite-latest",
-      "nvidia:minimaxai/minimax-m3.1-flash",
-      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+      "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
+      "groq:openai/gpt-oss-120b",
+      "openrouter:nvidia/nemotron-3.5-lightning:free",
+      "nvidia:qwen/qwen4-35b-a3b"
     ],
     "plot": [
-      "nvidia:minimaxai/minimax-m3.1-flash",
-      "gemini:gemini-flash-lite-latest",
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b"
+      "nvidia:qwen/qwen4-35b-a3b",
+      "groq:openai/gpt-oss-120b",
+      "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
     ],
     "vision": [
-      "gemini:gemini-flash-lite-latest",
-      "gemini:gemini-3.5-flash",
       "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "openrouter:nvidia/nemotron-3.5-super-vl:free"
+      "openrouter:nvidia/nemotron-3.5-super-vl:free",
+      "openrouter:google/gemma-4-31b-it:free",
+      "ollama:qwen3-vl:4b-instruct"
     ],
     "writer": [
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
-      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
-      "gemini:gemini-3.5-flash",
-      "nvidia:mistralai/mistral-large-4-1t-a52b"
+      "nvidia:qwen/qwen4-35b-a3b",
+      "nvidia:z-ai/glm-5.3-flash",
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "openrouter:z-ai/glm-5.3:free",
+      "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
+    ],
+    "editor": [
+      "nvidia:qwen/qwen4-35b-a3b",
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
     ],
     "reviewer": [
-      "gemini:gemini-3.5-flash",
-      "nvidia:z-ai/glm-5.3-flash",
-      "nvidia:moonshotai/kimi-k3.1-pro",
-      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
+      "openrouter:nvidia/nemotron-3.5-super-vl:free",
+      "openrouter:nvidia/nemotron-3.5-lightning:free"
     ],
     "refiner": [
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
-      "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
-      "gemini:gemini-3.5-flash",
-      "nvidia:mistralai/mistral-large-4-1t-a52b"
+      "nvidia:qwen/qwen4-35b-a3b",
+      "nvidia:z-ai/glm-5.3-flash",
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "openrouter:z-ai/glm-5.3:free",
+      "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
     ]
   },
-  "temperature": 0.75,
-  "max_tokens": 4096,
-  "section_max_tokens": 6000,
+  "answer_directly": [
+    "literature",
+    "plot",
+    "vision"
+  ],
+  "temperature": 0.6,
+  "max_tokens": 8000,
+  "section_max_tokens": 12000,
   "venue": "ICLR",
   "rag": {
     "enabled": true,
-    "fulltext_papers": 8,
-    "top_k": 4,
-    "embeddings": "gemini:gemini-embedding-001"
+    "fulltext_papers": 12,
+    "top_k": 6,
+    "embeddings": [
+      "ollama:nomic-embed-text",
+      "nvidia:nvidia/nemotron-3.5-embed-8b"
+    ]
   },
   "cutoff_date": null,
   "max_figures": 4,
   "plot_critique_rounds": 2,
   "plot_workers": 2,
   "papers_per_query": 8,
-  "max_citations": 35,
+  "max_citations": 40,
   "citation_coverage": 0.9,
   "lit_workers": 4,
   "n_reviewers": 2,

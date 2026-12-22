@@ -66,19 +66,19 @@ Chat models take a list of messages, each with a role:
 \item \textbf{tool}: results of tool calls (Chapter~4).
 \end{itemize}
 Almost every provider now accepts the same request shape, first made popular by OpenAI. That is why one small client
-can talk to NVIDIA NIM, OpenRouter, Groq, Gemini and Ollama:
+can talk to NVIDIA NIM, OpenRouter, Groq and Ollama:
 
 \begin{lstlisting}[language={}]
 POST https://integrate.api.nvidia.com/v1/chat/completions
 Authorization: Bearer <NVIDIA_API_KEY>
 {
-  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "model": "qwen/qwen4-35b-a3b",
   "messages": [
     {"role": "system", "content": "You are an expert ML researcher."},
     {"role": "user",   "content": "Write a title for ..."}
   ],
-  "temperature": 0.7,
-  "max_tokens": 4096
+  "temperature": 0.6,
+  "max_tokens": 8000
 }
 \end{lstlisting}
 The reply holds the text in \code{choices[0].message.content} and the token counts in \code{usage}.
@@ -94,9 +94,9 @@ At each step the model gives a probability to every possible next token. Samplin
 \textbf{Setting} & \textbf{What it does} & \textbf{Use in this project} \\
 \midrule
 temperature & 0 = always pick the most likely token (steady, repeatable). Higher = more varied. & 0.0 for yes/no
-relevance choices, 0.1 for LaTeX fixes, 0.2 for figure specs, 0.3 for reviews, 0.7 for writing \\
+relevance choices, 0.1 for LaTeX fixes, 0.2 for figure specs, 0.3 for reviews, 0.6 for writing \\
 top\_p & Only pick from the smallest set of tokens that add up to this probability. & Left at default \\
-max\_tokens & Hard limit on the answer length. & 4,096 to 6,000 for sections, 800 for the abstract \\
+max\_tokens & Hard limit on the answer length. & 12,000 for sections, 4,000 for the abstract. High on purpose: thinking models spend part of it before they write \\
 stop & Text that ends the answer early. & Not used \\
 \bottomrule
 \end{tabularx}
@@ -129,7 +129,7 @@ looking authors is very ``likely'' text. Ways to reduce it, all used in this pro
 \midrule
 How hard is the task? & Planning, writing and reviewing need strong models. Yes/no choices and formatting can use
 small, fast ones. \\
-Does it need images? & Use a vision model (Gemini Flash, Nemotron VL, Qwen VL). \\
+Does it need images? & Use a vision model (Nemotron VL, Gemma, Qwen VL). \\
 Does it need careful checking? & Reasoning models (DeepSeek R1, QwQ) are good critics, but slower. \\
 How long is the input? & Check the real context window, not just the advertised one. \\
 Cost and limits? & Free tiers have requests-per-minute and per-day caps. Spread roles across providers. \\

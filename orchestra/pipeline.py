@@ -29,11 +29,12 @@ from .agents import (
     SectionWritingAgent,
     load_index,
 )
+from .editor import Editor, save_report
 from .graph import build_graph
 from .llm import LLM, strip_fences
 from .metrics import Tracker, quality_metrics
 
-ROLES = ["outline", "literature", "plot", "vision", "writer", "reviewer", "refiner"]
+ROLES = ["outline", "literature", "plot", "vision", "writer", "editor", "reviewer", "refiner"]
 
 
 def build_llms(cfg: dict, log, tracker: Tracker | None = None, keys: dict | None = None) -> dict[str, LLM]:
@@ -45,8 +46,9 @@ def build_llms(cfg: dict, log, tracker: Tracker | None = None, keys: dict | None
             continue  # e.g. no vision model -> skip figure critique
         llms[role] = LLM(chain, temperature=cfg.get("temperature", 0.7),
                          max_tokens=cfg.get("max_tokens", 4096), log=log,
-                         role=role, tracker=tracker, keys=keys)
-    for must in ["outline", "literature", "plot", "reviewer", "refiner"]:
+                         role=role, tracker=tracker, keys=keys,
+                         think=role not in cfg.get("answer_directly", []))
+    for must in ["outline", "literature", "plot", "reviewer", "refiner", "editor"]:
         if must not in llms:
             llms[must] = llms["writer"]
     return llms
@@ -92,8 +94,11 @@ class PaperOrchestra:
                        log=logger)
         if not self.ctx.idea.strip() or not self.ctx.exp_log.strip():
             raise ValueError("inputs need idea.md and experimental_log.md")
+        (out / "inputs").mkdir(exist_ok=True)  # kept with the run, so every number can be traced back later
+        for name, text in (("idea.md", self.ctx.idea), ("experimental_log.md", self.ctx.exp_log)):
+            (out / "inputs" / name).write_text(text, encoding="utf-8")
         self.resume = False
-        self.reviewer, self.refiner = Reviewer(), ContentRefinementAgent()
+        self.reviewer, self.refiner, self.editor = Reviewer(), ContentRefinementAgent(), Editor()
 
     @property
     def current_stage(self) -> str:
@@ -184,6 +189,19 @@ class PaperOrchestra:
         self.tracker.event("review", version=version, overall=review["overall"], scores=review["scores"])
         return review
 
+    def _edit(self, draft: dict, papers: list, version: str) -> dict:
+        """Check the draft as one document before anyone reviews it."""
+        if not self.cfg.get("editor_pass", True):
+            return draft
+        draft = self.editor.run(self.ctx, draft, papers)
+        rep = self.ctx.state.get("edit_report") or {}
+        self.tracker.incr("edits_applied", len(rep.get("applied", [])))
+        self.tracker.incr("edits_refused", len(rep.get("rejected", [])))
+        self.tracker.event("edits", version=version, applied=len(rep.get("applied", [])),
+                           refused=len(rep.get("rejected", [])))
+        save_report(self.ctx, version)
+        return draft
+
     # ------------------------------------------------------- graph steps
     def step_outline(self, state):
         self.ctx.log("[1/5] Outline Agent")
@@ -210,8 +228,9 @@ class PaperOrchestra:
     def step_writing(self, state):
         self.ctx.log("[4/5] Section Writing Agent")
         plan, figures, litres = state["plan"], state["figures"], state["litres"]
-        draft = self._cached("draft_v0.json",
-                             lambda: SectionWritingAgent().run(self.ctx, plan, figures, litres))
+        self.ctx.state.setdefault("brief", litres.get("brief") or {})
+        draft = self._cached("draft_v0.json", lambda: self._edit(
+            SectionWritingAgent().run(self.ctx, plan, figures, litres), litres["papers"], "v0"))
         path, ok = self._compile_with_fixes(draft, plan, litres["papers"], figures, "paper_v0")
         self.ctx.save_json("draft_v0.json", draft)
         self.tracker.event("compiled", version="v0", ok=ok)
@@ -228,7 +247,9 @@ class PaperOrchestra:
         litres = state["litres"]
         keys = [p["bibkey"] for p in litres["papers"]]
         cand = self._cached(f"draft_v{it}.json",
-                            lambda: self.refiner.revise(self.ctx, state["best"], state["best_review"], keys))
+                            lambda: self._edit(
+                                self.refiner.revise(self.ctx, state["best"], state["best_review"], keys),
+                                litres["papers"], f"v{it}"))
         cpath, ok = self._compile_with_fixes(cand, state["plan"], litres["papers"], state["figures"],
                                              f"paper_v{it}")
         self.ctx.save_json(f"draft_v{it}.json", cand)
@@ -242,6 +263,13 @@ class PaperOrchestra:
         it = state["iteration"]
         new = self._review(Path(state["candidate_tex"]), f"v{it}")
         old = state["best_review"]
+        if new.get("models") != old.get("models"):
+            # A backup model answered this time. Scores from two different reviewers cannot be compared, so the
+            # earlier version is scored again by the same model.
+            self.ctx.log("   the reviewer model changed; scoring the earlier version again with the same model")
+            again = self.reviewer.review(self.ctx, Path(state["best_tex"]).read_text(encoding="utf-8"))
+            if again.get("models") == new.get("models"):
+                old = again
         self.ctx.log(f"   v{it} overall={new['overall']} (prev {old['overall']})")
         if self.refiner.accept(old, new):
             self.ctx.log(f"   accepted v{it}")

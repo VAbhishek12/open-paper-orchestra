@@ -1,471 +1,439 @@
-/* Open PaperOrchestra dashboard: single-page app, hash routing, no build step. */
+/* Open PaperOrchestra dashboard: one page, hash routes, no build step. */
 const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const view = () => document.getElementById("view");
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = (v, d = 0) => Charts.fmt(v, d);
-const pill = s => `<span class="pill ${esc(s)}">${esc(String(s || "").replace("_", " "))}</span>`;
-let activeStream = null, activeTimer = null;
+const { esc, fmt, clock } = Charts;
+const pct = v => (v == null ? "–" : `${fmt(v * 100, v < 1 && v > 0.99 ? 1 : 0)}%`);
+const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? "" : "s"}`;
+const STATUS = { done: ["Finished", "good"], running: ["Writing now", "info"], queued: ["Waiting to start", ""], awaiting_approval: ["Needs your approval", "wait"], error: ["Stopped by an error", "bad"], incomplete: ["Not finished", ""] };
+const tag = s => { const [t, c] = STATUS[s] || [s, ""]; return `<span class="tag ${c}">${esc(t)}</span>`; };
+const day = s => { const d = new Date(String(s || "").replace(" ", "T")); return isNaN(d) ? "" : d.toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }); };
+/* line icons, drawn for this app */
+const ICONS = {
+  home: "M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6", pen: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", file: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
+  chart: "M4 20V4M4 20h16M9 16v-5M13 16V8M17 16v-3", chip: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .8-1 1.7M12 16.6v.1",
+  book: "M12 6c-2-1.6-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.500 5-2 8-1.500V4.500C17 4 14 4.400 12 6zM12 6v14.500", check: "M4.500 12.500 9.500 17.500 19.500 6.500", clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3.500 2", star: "M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z",
+  plus: "M12 5v14M5 12h14", menu: "M4 7h16M4 12h16M4 17h16", search: "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13M15.500 15.500 20 20", image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.200v.1", list: "M8 6h12M8 12h12M8 18h12M4 6v.1M4 12v.1M4 18v.1", down: "M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14", shield: "M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6z", call: "M4 5h16v11H9l-5 4z", upload: "M12 16V5M7.500 9 12 4.500 16.500 9M5 20h14",
+};
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+const tile = (n, c = "") => `<span class="tile ${c}">${icon(n)}</span>`;
+const head = (title, text = "", actions = "") => `<div class="page-head"><div><h1>${title}</h1>${text ? `<p>${text}</p>` : ""}</div>${actions ? `<div class="row">${actions}</div>` : ""}</div>`;
+const card = (title, text, body, { right = "", cls = "" } = {}) => `<section class="card ${cls}">${title ? `<div class="card-head"><div><h2>${title}</h2>${text ? `<p>${text}</p>` : ""}</div>${right}</div>` : ""}${body}</section>`;
+const stat = (n, color, value, label, note = "") => `<div class="card stat">${tile(n, color)}<div><b>${value}</b><span>${label}</span>${note ? `<em>${note}</em>` : ""}</div></div>`;
+const crumbs = (...parts) => { $("#crumbs").innerHTML = parts.map(([t, h]) => (h ? `<a href="${h}">${esc(t)}</a><i style="font-style:normal">/</i>` : `<span>${esc(t)}</span>`)).join(""); };
+let activeStream = null, activeTimer = null, turn = 0;
 
 const API = (window.API_BASE || "").replace(/\/+$/, "");
 async function api(path, opts = {}) {
   const r = await fetch(API + path, { headers: { "Content-Type": "application/json" }, ...opts });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail ? (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail)) : r.statusText);
+  if (!r.ok) throw new Error(body.detail ? (typeof body.detail === "string" ? body.detail : body.detail.map?.(d => `${(d.loc || []).slice(-1)}: ${d.msg}`).join("\n") || JSON.stringify(body.detail)) : r.statusText);
   return body;
+}
+const runUrl = id => `${API}/api/runs/${encodeURIComponent(id)}`;
+const fileUrl = (id, f) => `${runUrl(id)}/files/${f.split("/").map(encodeURIComponent).join("/")}`;
+const pageUrl = (id, n) => `${runUrl(id)}/pages/${n}.png`;
+
+/* On phones a table row becomes a small card; each cell then needs its column name. */
+function labelCells(root) {
+  $$("table.stack", root).forEach(t => {
+    const heads = $$("thead th", t).map(h => h.textContent);
+    $$("tbody tr", t).forEach(tr => [...tr.cells].forEach((c, i) => { c.dataset.l = i ? heads[i] || "" : ""; }));
+  });
 }
 
 /* ------------------------------------------------------------------ router */
-const routes = { new: viewNew, runs: viewRuns, run: viewRun, job: viewJob, metrics: viewMetrics, models: viewModels, about: viewAbout };
-function route() {
-  if (activeStream) { activeStream.close(); activeStream = null; }
-  if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
-  const [name, arg, sub] = (location.hash.replace(/^#\//, "") || "runs").split("/");
-  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("active", a.dataset.nav === name || (name === "run" && a.dataset.nav === "runs")));
-  (routes[name] || viewRuns)(arg ? decodeURIComponent(arg) : undefined, sub);
-  window.scrollTo(0, 0);
+const NAV = [["home", "home", "Dashboard"], ["new", "pen", "Write a paper"], ["runs", "file", "Papers"], ["metrics", "chart", "Results"], null, ["models", "chip", "Models"], ["about", "help", "How it works"]];
+$("#nav").innerHTML = NAV.map(n => n ? `<a href="#/${n[0]}" data-nav="${n[0]}">${icon(n[1])}${n[2]}${n[0] === "runs" ? '<b id="live" hidden></b>' : ""}</a>` : "<hr>").join("");
+$("#menu").innerHTML = icon("menu"); $("#topNew").innerHTML = icon("plus") + "New paper";
+const menu = open => { document.body.classList.toggle("open", open); $("#menu").setAttribute("aria-expanded", open); };
+$("#menu").onclick = () => menu(!document.body.classList.contains("open"));
+$("#shade").onclick = () => menu(false);
+addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
+const routes = { home: viewHome, new: viewNew, runs: viewRuns, run: viewRun, job: viewJob, metrics: viewMetrics, models: viewModels, about: viewAbout };
+async function route() {
+  activeStream?.close(); activeStream = null;
+  clearInterval(activeTimer); activeTimer = null;
+  const [name, arg, sub] = (location.hash.replace(/^#\/?/, "") || "home").split("/");
+  $$("[data-nav]").forEach(a => {
+    const on = a.dataset.nav === name || (["run", "job"].includes(name) && a.dataset.nav === "runs");
+    a.classList.toggle("active", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  const mine = ++turn;
+  menu(false); $("#topNew").hidden = name === "new"; $("#topNew").style.display = name === "new" ? "none" : "";
+  crumbs([NAV.find(n => n?.[0] === name)?.[2] || "Dashboard"]);
+  scrollTo(0, 0);
+  try { await (routes[name] || viewHome)(arg ? decodeURIComponent(arg) : undefined, sub, () => mine === turn); }
+  catch (e) {
+    if (mine !== turn) return;
+    view().innerHTML = `<section class="card empty">${tile("help", "amber")}<h2>This page could not load</h2><p>${esc(e.message === "Failed to fetch" ? "The server is not answering. On free hosting it sleeps when nobody uses it, and needs about a minute to wake up." : e.message)}</p><button class="btn primary" id="again">Try again</button></section>`;
+    $("#again").onclick = route;
+  }
 }
-window.addEventListener("hashchange", route);
+addEventListener("hashchange", route);
+const loading = text => { view().innerHTML = `<p class="soft">${text}</p>`; };
 
-/* ------------------------------------------------------------------ new */
+/* ------------------------------------------------------------------ dashboard */
+const isLive = r => ["running", "awaiting_approval", "queued"].includes(r.status);
+const linkOf = r => `#/${isLive(r) ? "job" : "run"}/${encodeURIComponent(r.id)}`;
+const paperTable = runs => `<div class="flush scroll"><table class="stack"><thead><tr><th>Paper</th><th>Status</th><th class="num">Review score</th><th class="num">Sources</th><th class="num">Pages</th><th class="num">Time</th><th>Date</th></tr></thead><tbody>${runs.map(r => `<tr class="click" data-href="${linkOf(r)}">
+  <td><div class="cell">${r.pdf ? `<img src="${pageUrl(r.id, 1)}" alt="" loading="lazy">` : `<span class="none">${icon("file")}</span>`}<div><a class="t-title" href="${linkOf(r)}">${esc(r.title)}</a>${r.sample ? `<div class="small soft">${esc(r.sample_label)}</div>` : ""}</div></div></td>
+  <td>${tag(r.status)}</td><td class="num">${r.score != null ? `<span><b>${fmt(r.score, 1)}</b> / 10</span>` : "–"}</td><td class="num">${fmt(r.citations)}</td><td class="num">${fmt(r.pages)}</td><td class="num">${r.minutes ? `${fmt(r.minutes)} min` : "–"}</td><td style="white-space:nowrap">${esc(day(r.created)) || "–"}</td></tr>`).join("")}</tbody></table></div>`;
+const rowLinks = () => $$("tr[data-href]").forEach(tr => tr.onclick = e => { if (!e.target.closest("a")) location.hash = tr.dataset.href; });
+
+function keyFacts(q, t) {
+  const c = q.citations || {}, d = q.document || {}, r = q.review || {}, n = q.numbers || {};
+  return [
+    r.final != null && [`${fmt(r.final, 1)}<small> / 10</small>`, r.gain > 0 ? `review score, up ${fmt(r.gain, 1)} from the first draft` : "review score"],
+    [fmt(c.cited_in_paper), "sources cited, all found in public indexes"],
+    n.total && [pct(n.grounded), `of ${fmt(n.total)} numbers traced to the author's log`],
+    d.pages && [fmt(d.pages), `pages, ${plural(q.figures?.count, "figure")}, ${plural(d.tables, "table")}`],
+    (q.minutes || t.wall_seconds) && [`${fmt(q.minutes || t.wall_seconds / 60)}<small> min</small>`, "from start to PDF"],
+  ].filter(Boolean).map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
+}
+
+async function viewHome(_a, _s, current) {
+  loading("Loading your dashboard…");
+  const [runs, o] = await Promise.all([api("/api/runs"), api("/api/metrics/overview")]);
+  const live = runs.filter(isLive), best = runs.find(r => r.status === "done" && r.pdf && !r.sample) || runs.find(r => r.pdf);
+  const data = best && await api("/api/runs/" + encodeURIComponent(best.id));
+  if (!current()) return;
+  const q = data?.metrics.quality || {}, t = data?.metrics.telemetry || {}, a = o.averages || {}, cited = o.runs.reduce((n, r) => n + (r.cited || 0), 0);
+  const kept = (q.review?.versions || []).find(v => v.version === q.review.kept_version);
+  view().innerHTML = `${head("Dashboard", "Five AI agents turn your idea and results into a research paper, using free and open models only.")}
+  ${live.map(r => `<section class="card ask" style="margin-bottom:18px"><div class="card-head" style="margin:0"><div><h2>${esc(r.title && r.title !== r.id ? r.title : "A new paper")}</h2><p>${r.status === "awaiting_approval" ? "The plan is ready. The agents are waiting for you." : "The agents are working on this now."}</p></div><a class="btn primary" href="${linkOf(r)}">${r.status === "awaiting_approval" ? "Check the plan" : "Watch it live"}</a></div></section>`).join("")}
+  <div class="stats">${stat("file", "", fmt(o.count), "Finished papers")}${stat("book", "blue", fmt(cited), "Sources cited", "all found in public indexes")}${stat("shield", "", pct(a.precision), "Real sources", "among all the models wrote")}${stat("clock", "amber", `${fmt(a.minutes)}<small> min</small>`, "Average time")}</div>
+  ${best ? `<div class="grid g21">${card("Latest paper", "", `<div class="latest"><a href="${linkOf(best)}"><img src="${pageUrl(best.id, 1)}" alt="First page of the paper"></a><div>${best.sample ? `<span class="tag">${esc(best.sample_label)}</span>` : tag(best.status)}<h3><a href="${linkOf(best)}">${esc(best.title)}</a></h3><p class="soft">${esc(day(best.created))}</p><div class="mini">${keyFacts(q, t)}</div></div></div>`, { right: `<a class="btn" href="${linkOf(best)}">Open</a>` })}
+    ${card("What the reviewer thought", "Each area is scored from 1 to 5.", kept ? `<div class="chart" id="c_axes"></div><p style="margin-top:14px"><a href="#/run/${encodeURIComponent(best.id)}/review">Read the full review</a></p>` : `<p class="soft">Not reviewed yet.</p>`)}</div>
+    ${card("How it was made", "One line for each agent. Time runs from left to right.", `<div id="score"></div>`)}` : ""}
+  ${card("Recent papers", "", runs.length ? paperTable(runs.slice(0, 5)) : `<div class="empty">${tile("pen")}<h2>No papers yet</h2><p>Bring an idea and a results table. The agents do the rest.</p><a class="btn primary" href="#/new">Write the first paper</a></div>`, { right: runs.length ? `<a class="btn" href="#/runs">See all ${runs.length}</a>` : "" })}`;
+  if (kept) Charts.hbar($("#c_axes"), Object.keys(AXIS).map(x => ({ label: AXIS[x], value: kept.scores[x] })), { max: 5, decimals: 1 });
+  if (best) Charts.score($("#score"), { spans: Charts.spansOf(t), calls: t.timeline || [], total: 0 });
+  rowLinks(); labelCells(view());
+}
+
+/* ------------------------------------------------------------------ write */
 const KEY_FIELDS = [
-  ["GEMINI_API_KEY", "Google AI Studio (Gemini)", "https://aistudio.google.com/apikey"],
   ["NVIDIA_API_KEY", "NVIDIA NIM", "https://build.nvidia.com"],
   ["OPENROUTER_API_KEY", "OpenRouter", "https://openrouter.ai/keys"],
   ["GROQ_API_KEY", "Groq", "https://console.groq.com/keys"],
 ];
+const SIZES = {
+  quick: { name: "Quick draft", note: "2 figures, 1 revision", figs: 2, iters: 1, cites: 20, revs: 1 },
+  full: { name: "Full paper", note: "4 figures, up to 3 revisions", figs: 4, iters: 3, cites: 40, revs: 2 },
+};
 
 async function viewNew() {
+  const saved = JSON.parse(localStorage.getItem("draft") || "{}");
+  const area = (id, name, hint, rows, ph) => `<div><div class="field-top"><label for="${id}">${name}<span class="hint">${hint}</span></label><button type="button" class="quiet" data-file="${id}">${icon("upload")}Open a file</button></div><textarea id="${id}" rows="${rows}" placeholder="${ph}">${esc(saved[id] || "")}</textarea></div>`;
   view().innerHTML = `
-  <h1>Write a new paper</h1>
-  <p class="lead">Give the agents your idea and your experiment results. They plan the paper, find and verify real citations, draw figures, write every section, then review and revise it.</p>
-  <div class="grid g2" style="grid-template-columns: 1.6fr 1fr">
-    <div class="card">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Your research material</h2>
-        <button id="loadDemo">Load demo example</button></div>
-      <label for="idea">Idea <span class="hint">(problem, method, contributions)</span></label>
-      <textarea id="idea" placeholder="# Idea&#10;Problem: …&#10;Method: …"></textarea>
-      <label for="log">Experimental log <span class="hint">(setup, baselines, result tables; numbers are copied exactly)</span></label>
-      <textarea id="log" style="min-height:220px" placeholder="| Method | Accuracy |&#10;|---|---|"></textarea>
-      <label for="guide">Venue guidelines <span class="hint">(optional)</span></label>
-      <textarea id="guide" style="min-height:70px" placeholder="ICLR, 8 pages main text"></textarea>
+  ${head("Write a paper", "Bring two things: what you did, and what you measured. The agents use only your numbers and never add results of their own.", `<button class="btn" id="loadDemo" type="button">${icon("file")}Fill in the demo example</button>`)}
+  <form class="grid g21" id="form" novalidate>
+    <div class="grid">
+      ${card("", "", area("idea", "Your idea", "The problem, the method, and what is new", 11, "Problem: what does not work today?&#10;Method: what do you do about it?&#10;Contributions: what is new?"))}
+      ${card("", "", area("log", "Your results", "Setup, baselines and result tables. Numbers are copied exactly as you write them.", 14, "Method, Accuracy&#10;Baseline, 74.3&#10;Ours, 75.6"))}
+      ${card("", "", area("guide", "Venue rules (optional)", "Page limit, style, anything the paper must include", 3, "ICLR, 8 pages of main text"))}
+      <input type="file" id="file" accept=".md,.txt,.csv,.tex" hidden>
     </div>
-    <div class="grid" style="align-content:start">
-      <div class="card">
-        <h2>Models</h2>
-        <div class="seg" id="profile"><button data-v="cloud" class="on">Free cloud APIs</button><button data-v="local">Local (Ollama)</button></div>
-        <p class="muted" id="profileNote" style="font-size:12px;margin:8px 0 0"></p>
-        <div id="keys"></div>
-      </div>
-      <div class="card">
-        <h2>Options</h2>
-        <div class="grid g2">
-          <div><label for="figs">Figures</label><input id="figs" type="number" min="0" max="6" value="2"></div>
-          <div><label for="iters">Refinement rounds</label><input id="iters" type="number" min="0" max="5" value="2"></div>
-          <div><label for="cites">Max citations</label><input id="cites" type="number" min="5" max="60" value="25"></div>
-          <div><label for="revs">Reviewers</label><input id="revs" type="number" min="1" max="3" value="1"></div>
-        </div>
-        <label class="check"><input type="checkbox" id="approve" checked> Pause after the outline so I can approve or edit it</label>
-        <button class="primary" id="go" style="width:100%">Start the agents</button>
-        <div id="err"></div>
-      </div>
-    </div>
-  </div>`;
-  let profile = "cloud", prov = null;
-  try { prov = await api("/api/providers"); } catch { }
-  const renderKeys = () => {
-    const serverKeys = new Set((prov?.providers || []).filter(p => p.server_key).map(p => p.key_env));
-    const ollama = (prov?.providers || []).find(p => p.name === "ollama");
-    $("#profileNote").textContent = profile === "local"
-      ? (ollama?.reachable ? "Ollama is reachable on the server." : "Ollama is not reachable from this server. Local mode works when you run the app on your own machine.")
-      : "Each agent has a fallback chain of free models. One key is enough; more keys mean fewer rate-limit stalls.";
-    $("#keys").innerHTML = profile === "local" ? "" : KEY_FIELDS.map(([env, name, url]) => `
-      <label for="k_${env}">${name} <span class="hint">· <a href="${url}" target="_blank" rel="noopener">get a free key</a>${serverKeys.has(env) ? " · server has one" : ""}</span></label>
-      <input id="k_${env}" type="password" autocomplete="off" placeholder="${serverKeys.has(env) ? "optional (server key is used)" : "paste key (optional)"}">`).join("") +
-      `<p class="notice" style="margin-top:12px">Keys are sent only with this job, kept in server memory while it runs, and never written to disk or logs.</p>`;
+    <div class="grid rail">
+      ${card("Size", "", `<div class="pick" id="size">${Object.entries(SIZES).map(([k, z]) => `<button type="button" data-v="${k}">${z.name}<small>${z.note}</small></button>`).join("")}</div>
+        <details style="margin-top:6px"><summary>Set it yourself</summary><div class="two">
+          <div><label for="figs">Figures</label><input id="figs" type="number" min="0" max="6"></div>
+          <div><label for="iters">Revisions</label><input id="iters" type="number" min="0" max="5"></div>
+          <div><label for="cites">Most sources</label><input id="cites" type="number" min="5" max="60"></div>
+          <div><label for="revs">Reviewers</label><input id="revs" type="number" min="1" max="3"></div></div></details>`)}
+      ${card("Models", "", `<div class="pick" id="profile"><button type="button" data-v="cloud">Free cloud<small>Better papers</small></button><button type="button" data-v="local">This computer<small>Private, with Ollama</small></button></div>
+        <p class="small soft" id="profileNote" style="margin-top:12px"></p><div id="keys"></div>`)}
+      ${card("", "", `<label class="check" for="approve"><input type="checkbox" id="approve" checked><span>Show me the plan first<span class="hint">The agents stop after the outline, so you can change it.</span></span></label>
+        <button class="primary" id="go" style="width:100%;margin-top:18px" type="submit">Start writing</button><div id="err" role="alert" style="margin-top:12px"></div>`)}
+    </div></form>`;
+  let profile = "cloud";
+  const prov = await api("/api/providers").catch(() => null);
+  if (!$("#form")) return;
+  const serverKeys = new Set((prov?.providers || []).filter(p => p.server_key).map(p => p.key_env));
+  const choose = (box, v) => $$(`#${box} button`).forEach(b => { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-pressed", b.dataset.v === v); });
+  const setSize = k => { choose("size", k); for (const f of ["figs", "iters", "cites", "revs"]) $("#" + f).value = SIZES[k][f]; };
+  const setProfile = p => {
+    profile = p; choose("profile", p);
+    const ollama = (prov?.providers || []).find(x => x.name === "ollama"), have = KEY_FIELDS.some(([e]) => serverKeys.has(e));
+    $("#profileNote").textContent = p === "local" ? (ollama?.reachable ? "Ollama is running on this computer. Nothing you write leaves it, except the paper searches." : "Ollama is not running here. Start it, or use the free cloud models.")
+      : have ? "This server already has a free key, so you can start right away." : "Paste one free key below to start.";
+    $("#keys").innerHTML = p === "local" ? "" : `<details ${have ? "" : "open"}><summary>Use your own keys</summary><div class="grid" style="gap:14px">${KEY_FIELDS.map(([env, name, url]) => `<div><label for="k_${env}">${name}<span class="hint">${serverKeys.has(env) ? "The server has one. " : ""}<a href="${url}" target="_blank" rel="noopener">Get a free key</a></span></label><input id="k_${env}" type="password" autocomplete="off" placeholder="Optional"></div>`).join("")}<p class="small soft">Keys are used for this paper only. They stay in memory while it runs and are never saved.</p></div></details>`;
   };
-  renderKeys();
-  $("#profile").addEventListener("click", e => {
-    if (!e.target.dataset.v) return;
-    profile = e.target.dataset.v;
-    $("#profile").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === profile));
-    renderKeys();
-  });
-  $("#loadDemo").onclick = async () => {
-    const ex = await api("/api/example");
-    $("#idea").value = ex.idea; $("#log").value = ex.experimental_log; $("#guide").value = ex.guidelines;
-  };
-  $("#go").onclick = async () => {
+  setSize("full"); setProfile("cloud");
+  $("#size").onclick = e => { const b = e.target.closest("button"); if (b) setSize(b.dataset.v); };
+  $("#profile").onclick = e => { const b = e.target.closest("button"); if (b) setProfile(b.dataset.v); };
+  for (const f of ["figs", "iters", "cites", "revs"]) $("#" + f).oninput = () => choose("size", "");
+  const save = () => localStorage.setItem("draft", JSON.stringify({ idea: $("#idea").value, log: $("#log").value, guide: $("#guide").value }));
+  $("#form").addEventListener("input", save);
+  let target = "";
+  $$("[data-file]").forEach(b => b.onclick = () => { target = b.dataset.file; $("#file").click(); });
+  $("#file").onchange = async e => { const f = e.target.files[0]; if (f) { $("#" + target).value = await f.text(); save(); } e.target.value = ""; };
+  $("#loadDemo").onclick = async () => { const ex = await api("/api/example"); $("#idea").value = ex.idea; $("#log").value = ex.experimental_log; $("#guide").value = ex.guidelines; save(); };
+  $("#form").onsubmit = async e => {
+    e.preventDefault();
+    const fail = (msg, id) => { $("#err").innerHTML = `<div class="error">${esc(msg)}</div>`; if (id) $("#" + id).focus(); };
+    if ($("#idea").value.trim().length < 20) return fail("Write a few sentences about your idea first.", "idea");
+    if ($("#log").value.trim().length < 20) return fail("Add your results first. The paper is built on them.", "log");
     const api_keys = {};
     KEY_FIELDS.forEach(([env]) => { const v = $("#k_" + env)?.value.trim(); if (v) api_keys[env] = v; });
-    const body = {
-      idea: $("#idea").value, experimental_log: $("#log").value, guidelines: $("#guide").value, profile, api_keys,
-      max_figures: +$("#figs").value, refine_iterations: +$("#iters").value, max_citations: +$("#cites").value,
-      n_reviewers: +$("#revs").value, approve_outline: $("#approve").checked,
-    };
-    $("#go").disabled = true; $("#err").innerHTML = "";
+    $("#go").disabled = true; $("#go").textContent = "Starting…"; $("#err").innerHTML = "";
     try {
-      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ idea: $("#idea").value, experimental_log: $("#log").value, guidelines: $("#guide").value, profile, api_keys, max_figures: +$("#figs").value, refine_iterations: +$("#iters").value, max_citations: +$("#cites").value, n_reviewers: +$("#revs").value, approve_outline: $("#approve").checked }) });
       location.hash = "#/job/" + job.id;
-    } catch (e) {
-      $("#err").innerHTML = `<div class="error">${esc(e.message)}</div>`;
-      $("#go").disabled = false;
-    }
+    } catch (ex) { fail(ex.message); $("#go").disabled = false; $("#go").textContent = "Start writing"; }
   };
 }
 
-/* ------------------------------------------------------------------ live job */
-const STAGES = [
-  ["outline", "1", "Outline", "plan, figure plan, search plan"],
-  ["approve_outline", "", "Your approval", "human in the loop"],
-  ["plotting", "2", "Plotting", "spec → matplotlib → critic"],
-  ["literature", "3", "Literature", "search → verify → BibTeX"],
-  ["writing", "4", "Section writing", "draft + LaTeX compile"],
-  ["review_initial", "5", "Review", "simulated peer review"],
-  ["refine", "5", "Refine", "revise weak sections"],
-  ["review_candidate", "5", "Re-review", "accept or revert"],
-  ["finalize", "", "Final PDF", "paper_final.pdf"],
-];
-
-function nodeHtml([id, n, t, s]) {
-  return `<div class="node" id="node_${id}"><div class="n">${n ? "Agent " + n : "&nbsp;"}</div><div class="t">${t}</div><div class="s" id="ns_${id}">${s}</div></div>`;
-}
-
+/* ------------------------------------------------------------------ live run */
 async function viewJob(jid) {
-  const S = Object.fromEntries(STAGES.map(s => [s[0], s]));
+  const job = await api("/api/jobs/" + encodeURIComponent(jid)).catch(() => null);
+  if (!job) { view().innerHTML = `<section class="card empty">${tile("clock", "amber")}<h2>This run is no longer live</h2><p>The server restarted since it began. If it finished, you will find it under Papers.</p><a class="btn" href="#/runs">Go to papers</a></section>`; return; }
   view().innerHTML = `
-  <div class="row" style="justify-content:space-between"><div><h1 id="jtitle">Running…</h1><p class="lead" style="margin:0">Job ${esc(jid)} · <span id="jstatus"></span></p></div>
-    <a id="openRun" href="#/run/${encodeURIComponent(jid)}" style="display:none"><button class="primary">Open the paper</button></a></div>
-  <div class="card" style="margin-top:18px">
-    <div class="pipeline">
-      ${nodeHtml(S.outline)}${nodeHtml(S.approve_outline)}
-      <div class="node stack">${nodeHtml(S.plotting)}${nodeHtml(S.literature)}</div>
-      ${nodeHtml(S.writing)}
-      <div class="node stack">${nodeHtml(S.review_initial)}${nodeHtml(S.refine)}</div>
-      <div class="node stack">${nodeHtml(S.review_candidate)}${nodeHtml(S.finalize)}</div>
-    </div>
-  </div>
+  <div class="page-head"><div><div id="jstatus">${tag(job.status)}</div><h1 id="jtitle" style="margin-top:8px">${esc(job.title || "Planning your paper")}</h1><p id="now" aria-live="polite">The first agent is reading your material.</p></div><a id="openRun" class="btn primary" href="#/run/${encodeURIComponent(jid)}" style="display:none">${icon("file")}Read the paper</a></div>
   <div id="approval"></div>
-  <div class="grid g4" style="margin-top:16px">
-    <div class="card tile"><div class="label">Elapsed</div><div class="value" id="t_el">0:00</div></div>
-    <div class="card tile"><div class="label">LLM calls</div><div class="value" id="t_calls">0</div><div class="note" id="t_fail"></div></div>
-    <div class="card tile"><div class="label">Tokens</div><div class="value" id="t_tok">0</div><div class="note">prompt + completion</div></div>
-    <div class="card tile"><div class="label">Reviewer score</div><div class="value" id="t_score">–</div><div class="note" id="t_hist"></div></div>
-  </div>
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card"><h2>Agent log</h2><div class="log" id="log"></div></div>
-    <div class="card"><h2>Tokens by agent</h2><div class="chart" id="c_tok"></div></div>
-  </div>`;
-  let calls = 0, fails = 0, tokens = 0, t0 = Date.now(), done = false;
-  const perAgent = {}, scores = [];
-  const showElapsed = s => $("#t_el") && ($("#t_el").textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
-  activeTimer = setInterval(() => { if (!done) showElapsed((Date.now() - t0) / 1000); }, 1000);
-  const setNode = (id, cls, note) => {
-    const n = $("#node_" + id); if (!n) return;
-    n.classList.remove("running", "done", "error"); if (cls) n.classList.add(cls);
-    if (note) $("#ns_" + id).textContent = note;
+  <div class="stats"><div class="card stat">${tile("clock", "amber")}<div><b id="t_el">0:00</b><span>Time so far</span></div></div><div class="card stat">${tile("call", "blue")}<div><b id="t_calls">0</b><span>Model calls</span><em id="t_fail"></em></div></div><div class="card stat">${tile("book")}<div><b id="t_cites">–</b><span>Verified sources</span></div></div><div class="card stat">${tile("star", "amber")}<div><b id="t_score">–</b><span>Review score</span><em id="t_hist"></em></div></div></div>
+  ${card("The agents at work", "One line for each agent. Time runs from left to right.", `<div id="score"></div>`)}
+  <div class="grid g2">${card("What the agents say", "", `<div class="log" id="log" tabindex="0" role="log" aria-label="Agent log"></div>`)}${card("Tokens by agent", "Text read and written. A token is about three quarters of a word.", `<div class="chart" id="c_tok"></div>`)}</div>`;
+  crumbs(["Papers", "#/runs"], ["Live run"]);
+  const t0 = Date.now() - (job.elapsed || 0) * 1000;  // the server's clock, so reopening the page keeps the right time
+  const spans = [], calls = [], perAgent = {}, scores = [];
+  let done = ["done", "error"].includes(job.status), end = job.elapsed || 0, timer = null;
+  const NOW = { outline: "Planning the paper: title, figures, searches and sections.", plotting: "Drawing the figures and searching for sources at the same time.", literature: "Searching for real papers and reading the closest ones.", writing: "Writing the sections, then checking them against each other.", review_initial: "A reviewer is reading the first draft.", refine: "Fixing what the reviewer found.", review_candidate: "The reviewer is reading the new version.", finalize: "Making the final PDF." };
+  const draw = () => {
+    if (!$("#score")) return;
+    const now = done ? end : (Date.now() - t0) / 1000;
+    Charts.score($("#score"), { spans: spans.map(s => s.live ? { ...s, live: !done, seconds: Math.max(1, now - s.start) } : s), calls, total: Math.max(now, 60) });
+    $("#t_el").textContent = clock(now);
   };
-  const logLine = (t, msg) => {
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { draw(); if ($("#c_tok")) Charts.hbar($("#c_tok"), Object.entries(perAgent).sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }))); }, 150); };
+  const say = (t, msg) => {
     const box = $("#log"); if (!box) return;
-    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
-    box.insertAdjacentHTML("beforeend", `<div><span class="ts">${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}</span> ${esc(msg)}</div>`);
+    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    box.insertAdjacentHTML("beforeend", `<div><time>${clock(t)}</time>${esc(String(msg).trim())}</div>`);
     if (stick) box.scrollTop = box.scrollHeight;
   };
-  let chartTimer = null;
-  const drawTokens = () => {
-    clearTimeout(chartTimer);
-    chartTimer = setTimeout(() => $("#c_tok") && Charts.hbar($("#c_tok"), Object.entries(perAgent).map(([k, v]) => ({ label: k, value: v })), { title: "tokens by agent" }), 300);
-  };
-  const job = await api("/api/jobs/" + jid).catch(() => null);
-  if (!job) { view().innerHTML = `<h1>Job not found</h1><p class="lead">It may have finished before the server restarted. <a href="#/runs/">See all runs</a>.</p>`; return; }
-  $("#jstatus").innerHTML = pill(job.status);
-  if (job.title) $("#jtitle").textContent = job.title;
-  t0 = Date.now() - (job.elapsed || 0) * 1000;  // server-side clock, so reopening the page keeps the right time
-  showElapsed(job.elapsed || 0);
-
-  const es = new EventSource(`${API}/api/jobs/${jid}/events`);
-  activeStream = es;
+  draw(); activeTimer = setInterval(() => { if (!done) draw(); }, 2000);
+  const es = activeStream = new EventSource(`${API}/api/jobs/${encodeURIComponent(jid)}/events`);
   es.onmessage = m => {
     const ev = JSON.parse(m.data);
-    switch (ev.type) {
-      case "stage_start": setNode(ev.stage, "running"); break;
-      case "stage_end":
-        if (ev.status === "paused") break;  // waiting for approval, shown by the status event
-        setNode(ev.stage, ev.status === "error" ? "error" : "done", `${fmt(ev.seconds, 0)} s`); break;
-      case "log": logLine(ev.t || 0, ev.message); break;
-      case "outline": $("#jtitle").textContent = ev.title || "Untitled"; break;
-      case "llm_call":
-        calls++; if (!ev.ok) fails++;
-        tokens += (ev.prompt_tokens || 0) + (ev.completion_tokens || 0);
-        perAgent[ev.role] = (perAgent[ev.role] || 0) + (ev.prompt_tokens || 0) + (ev.completion_tokens || 0);
-        $("#t_calls").textContent = fmt(calls); $("#t_fail").textContent = fails ? `${fails} failed or retried` : "";
-        $("#t_tok").textContent = fmt(tokens); drawTokens(); break;
-      case "review":
-        scores.push(ev.overall); $("#t_score").textContent = fmt(ev.overall, 1);
-        $("#t_hist").textContent = "history: " + scores.map(s => fmt(s, 1)).join(" → "); break;
-      case "decision": logLine(ev.t || 0, `Revision ${ev.version} ${ev.accepted ? "accepted" : "rejected, reverted"}`); break;
-      case "status":
-        $("#jstatus").innerHTML = pill(ev.status);
-        if (ev.status === "awaiting_approval") { setNode("approve_outline", "running", "waiting for you"); showApproval(jid); }
-        if (ev.status === "running") $("#approval").innerHTML = "";
-        if (ev.status === "done") { $("#openRun").style.display = ""; }
-        if (ev.status === "error") { $("#approval").innerHTML = `<div class="error">${esc(ev.error || "The run failed.")}</div>`; }
-        break;
-      case "awaiting_approval": setNode("approve_outline", "running", "waiting for you"); break;
+    if (!$("#log")) return;
+    if (ev.type === "stage_start") { spans.push({ stage: ev.stage, start: ev.t, seconds: 1, live: true }); if (NOW[ev.stage]) $("#now").textContent = NOW[ev.stage]; }
+    if (ev.type === "stage_end") { const s = spans.findLast(x => x.stage === ev.stage && x.live); if (s) Object.assign(s, { live: false, seconds: Math.max(1, ev.t - s.start), status: ev.status }); }
+    if (ev.type === "log") say(ev.t || 0, ev.message);
+    if (ev.type === "outline") $("#jtitle").textContent = ev.title || "Untitled";
+    if (ev.type === "citations") $("#t_cites").textContent = fmt(ev.count);
+    if (ev.type === "decision") say(ev.t || 0, ev.accepted ? `The new version (${ev.version}) is better, so it is kept.` : `The new version (${ev.version}) is not better, so the earlier one is kept.`);
+    if (ev.type === "llm_call") {
+      calls.push({ t: Math.max(0, ev.t - ev.latency), role: ev.role, s: ev.latency, ok: ev.ok });
+      perAgent[ev.role] = (perAgent[ev.role] || 0) + (ev.prompt_tokens || 0) + (ev.completion_tokens || 0);
+      const bad = calls.filter(c => !c.ok).length;
+      $("#t_calls").textContent = fmt(calls.length); $("#t_fail").textContent = bad ? `${bad} failed and were tried again` : "";
     }
+    if (ev.type === "review") { scores.push(ev.overall); $("#t_score").textContent = fmt(ev.overall, 1); $("#t_hist").textContent = scores.length > 1 ? "versions: " + scores.map(s => fmt(s, 1)).join(", ") : "first draft"; }
+    if (ev.type === "status") {
+      $("#jstatus").innerHTML = tag(ev.status);
+      if (ev.status === "awaiting_approval") { $("#now").textContent = "The plan is ready. Check it below."; showApproval(jid); }
+      if (ev.status === "running") $("#approval").innerHTML = "";
+    }
+    later();
   };
   es.addEventListener("end", async () => {
-    done = true; es.close();
-    const j = await api("/api/jobs/" + jid).catch(() => null);
-    if (j) showElapsed(j.elapsed);
+    es.close();
+    const j = await api("/api/jobs/" + encodeURIComponent(jid)).catch(() => null);
+    if (!j || !$("#log")) return;
+    done = true; end = j.elapsed; $("#jstatus").innerHTML = tag(j.status);
+    if (j.status === "done") { $("#openRun").style.display = ""; $("#now").textContent = "Your paper is ready."; }
+    else { $("#now").textContent = "The run stopped before the paper was finished."; $("#approval").innerHTML = `<div class="error" style="margin-bottom:18px">${esc(j.error || "The run failed.")}</div>`; }
+    draw();
   });
 }
 
 async function showApproval(jid) {
-  const job = await api("/api/jobs/" + jid);
-  const o = job.pending_outline; if (!o) return;
-  $("#approval").innerHTML = `
-  <div class="card" style="margin-top:16px;border-color:var(--warning)">
-    <h2>Approve the outline</h2>
-    <p class="muted" style="margin-top:-6px">The agents are paused. Edit the title or the full plan (JSON), then continue.</p>
-    <label for="ap_title">Title</label><input id="ap_title" type="text" value="${esc(o.title)}">
-    <div class="grid g2">
-      <div><h3 style="margin-top:14px">Figures planned</h3><ul>${(o.visualization_plan || []).map(f => `<li><b>${esc(f.id)}</b> (${esc(f.kind)}): ${esc(f.description)}</li>`).join("") || "<li>none</li>"}</ul></div>
-      <div><h3 style="margin-top:14px">Sections</h3><ul>${Object.entries(o.sections || {}).map(([k, v]) => `<li><b>${esc(k)}</b>: ${(v.bullets || []).length} points</li>`).join("")}</ul></div>
-    </div>
-    <details><summary>Edit full plan (JSON)</summary><textarea id="ap_json" class="mono" style="min-height:260px">${esc(JSON.stringify(o, null, 2))}</textarea></details>
-    <div class="row" style="margin-top:12px"><button class="primary" id="ap_go">Approve and continue</button><span id="ap_err"></span></div>
-  </div>`;
+  const { pending_outline: o } = await api("/api/jobs/" + encodeURIComponent(jid));
+  if (!o || !$("#approval")) return;
+  $("#approval").innerHTML = `<section class="card ask" style="margin-bottom:18px"><h2>Is this the paper you want?</h2><p class="soft">The agents are waiting. Change anything you like, then let them go on.</p>
+    <label for="ap_title" style="margin-top:18px">Title</label><input id="ap_title" value="${esc(o.title)}">
+    <div class="grid g2" style="margin-top:18px"><div><h3>Figures</h3><ul>${(o.visualization_plan || []).map(f => `<li>${esc(f.description)}</li>`).join("") || "<li>None</li>"}</ul></div>
+    <div><h3>Main points</h3><ul>${Object.entries(o.sections || {}).map(([k, v]) => `<li><b>${esc(k.replace("_", " "))}</b>: ${esc((v.bullets || [])[0] || "")}</li>`).join("")}</ul></div></div>
+    <details style="margin-top:12px"><summary>Edit the full plan (JSON)</summary><textarea id="ap_json" rows="16">${esc(JSON.stringify(o, null, 2))}</textarea></details>
+    <div id="ap_err" role="alert"></div><p style="margin-top:18px"><button id="ap_go" class="primary" type="button">Looks good, write it</button></p></section>`;
   $("#ap_go").onclick = async () => {
     let outline;
-    try { outline = JSON.parse($("#ap_json").value); } catch { $("#ap_err").innerHTML = `<span class="error">The JSON is not valid.</span>`; return; }
+    try { outline = JSON.parse($("#ap_json").value); } catch (e) { $("#ap_err").innerHTML = `<div class="error">The plan is not valid JSON: ${esc(e.message)}</div>`; return; }
     outline.title = $("#ap_title").value.trim() || outline.title;
-    await api(`/api/jobs/${jid}/approve`, { method: "POST", body: JSON.stringify({ outline }) });
+    $("#ap_go").disabled = true;
+    try { await api(`/api/jobs/${encodeURIComponent(jid)}/approve`, { method: "POST", body: JSON.stringify({ outline }) }); }
+    catch (e) { $("#ap_err").innerHTML = `<div class="error">${esc(e.message)}</div>`; $("#ap_go").disabled = false; }
   };
 }
 
-/* ------------------------------------------------------------------ runs */
-async function viewRuns() {
-  view().innerHTML = `<h1>Runs</h1><p class="lead">Every paper the agents have written. The two sample runs use the same demo idea: one on a local 7B model (Ollama), one on the free cloud models.</p><div class="card" id="tbl">Loading…</div>`;
+/* ------------------------------------------------------------------ papers */
+async function viewRuns(_a, _s, current) {
+  loading("Loading papers…");
   const runs = await api("/api/runs");
-  $("#tbl").innerHTML = runs.length ? `<table><thead><tr><th>Title</th><th>Status</th><th>Created</th><th class="num">Score</th><th class="num">Citations</th><th class="num">Minutes</th><th class="num">Tokens</th></tr></thead><tbody>
-    ${runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.title)}</b>${r.sample ? ` <span class="pill">${esc(r.sample_label || "sample")}</span>` : ""}</td><td>${pill(r.status)}</td><td class="muted">${esc(r.created)}</td>
-    <td class="num">${r.score != null ? fmt(r.score, 1) + "/10" : "–"}</td><td class="num">${fmt(r.citations)}</td><td class="num">${fmt(r.minutes, 1)}</td><td class="num">${r.tokens ? fmt(r.tokens) : "–"}</td></tr>`).join("")}
-  </tbody></table>` : `<p>No runs yet. <a href="#/new">Write your first paper</a>.</p>`;
-  $("#tbl").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => {
-    const r = runs.find(x => x.id === tr.dataset.id);
-    location.hash = (r.status === "running" || r.status === "awaiting_approval" || r.status === "queued" ? "#/job/" : "#/run/") + encodeURIComponent(r.id);
-  });
+  if (!current()) return;
+  view().innerHTML = `${head("Papers", "Every paper the agents have written on this server.")}<section class="card"><div class="card-head"><div class="search">${icon("search")}<input id="q" type="search" placeholder="Search by title" aria-label="Search papers by title"></div><select id="f" aria-label="Show" style="width:auto;flex:none;margin:0"><option value="">All papers</option><option value="mine">Written here</option><option value="sample">Samples</option></select></div><div id="list"></div></section>`;
+  const draw = () => {
+    const q = $("#q").value.trim().toLowerCase(), f = $("#f").value;
+    const hit = runs.filter(r => (!q || String(r.title).toLowerCase().includes(q)) && (!f || (f === "sample") === !!r.sample));
+    $("#list").innerHTML = hit.length ? paperTable(hit) : `<div class="empty">${tile("search")}<h2>No paper found</h2><p>${runs.length ? "Try another word, or show all papers." : "Write the first one."}</p></div>`;
+    rowLinks(); labelCells(view());
+  };
+  $("#q").oninput = $("#f").onchange = draw;
+  draw();
 }
 
-async function viewRun(rid, tab) {
-  view().innerHTML = "<p>Loading…</p>";
-  let data;
-  try { data = await api("/api/runs/" + encodeURIComponent(rid)); } catch (e) { view().innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
-  const { card, metrics, files, outline, citations } = data;
+/* the models that answered at least once in a run */
+function usedModels(m) {
+  return [...new Set(Object.values(m.telemetry?.per_agent || {}).flatMap(v => v.models || []))];
+}
+const short = spec => spec.replace(/^[^:]+:/, "").replace(/^.*\//, "");
+const AXIS = { soundness: "Soundness", presentation: "Presentation", contribution: "Contribution", clarity: "Clarity", related_work: "Related work" };
+
+async function viewRun(rid, tab, current) {
+  loading("Opening the paper…");
+  const { card: info, metrics, files, outline, citations } = await api("/api/runs/" + encodeURIComponent(rid));
+  if (!current()) return;
   const q = metrics.quality || {}, t = metrics.telemetry || {}, c = q.citations || {}, r = q.review || {}, doc = q.document || {};
-  const fileUrl = f => `${API}/api/runs/${encodeURIComponent(rid)}/files/${f.split("/").map(encodeURIComponent).join("/")}`;
-  const pdf = files.includes("paper_final.pdf") ? "paper_final.pdf" : files.filter(f => /^paper_v\d+\.pdf$/.test(f)).pop();
+  const u = f => fileUrl(rid, f), hasPdf = files.includes("paper_final.pdf");
+  const versions = r.versions || [], kept = versions.find(v => v.version === r.kept_version) || versions[versions.length - 1];
+  const note = v => v === kept ? "final paper" : +v.version.slice(1) > +(kept?.version.slice(1) ?? 99) ? "rejected" : "";
   view().innerHTML = `
-  <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>${esc(card.title)}</h1>
-    <p class="lead" style="margin:0">${pill(card.status)} · ${esc(card.created)} ${usedModels(metrics).length ? "· models: " + esc(usedModels(metrics).join(", ")) : ""}</p></div>
-    ${pdf ? `<a href="${fileUrl(pdf)}" target="_blank"><button class="primary">Download PDF</button></a>` : ""}</div>
-  <div class="grid g4" style="margin-top:18px">
-    <div class="card tile"><div class="label">Reviewer score (final)</div><div class="value">${r.final != null ? fmt(r.final, 1) : "–"}<span class="muted" style="font-size:14px"> / 10</span></div><div class="note">${(r.history || []).map(s => fmt(s, 1)).join(" → ")} over ${r.iterations ?? 0} refinement round(s)</div></div>
-    <div class="card tile"><div class="label">Verified citations</div><div class="value">${fmt(c.in_bibliography)}</div><div class="note">${fmt(c.cited_in_paper)} cited in text (${fmt((c.citation_coverage || 0) * 100)}%)</div></div>
-    <div class="card tile"><div class="label">Citation precision</div><div class="value">${c.citation_precision != null ? fmt(c.citation_precision * 100) + "%" : "–"}</div><div class="note">${fmt(c.hallucinated_keys_removed)} made-up keys caught and removed</div></div>
-    <div class="card tile"><div class="label">Paper</div><div class="value">${doc.pages ? fmt(doc.pages) + " pages" : (doc.pdf_compiled ? "PDF" : "no PDF")}</div><div class="note">${fmt(doc.words)} words · ${fmt(q.figures?.count)} figures · ${fmt(doc.tables)} tables</div></div>
-  </div>
-  <div class="tabs" id="tabs">${["Paper", "Metrics", "Figures", "Citations", "Outline", "Files"].map((n, i) => `<button data-t="${n}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div>
-  <div id="tab"></div>`;
+  ${head(esc(info.title), `${info.sample ? `<span class="tag">${esc(info.sample_label)}</span>` : tag(info.status)} &nbsp;${esc(day(info.created))}`, `${files.includes("paper_final.tex") ? `<a class="btn" href="${u("paper_final.tex")}" target="_blank" rel="noopener">LaTeX source</a>` : ""}${hasPdf ? `<a class="btn primary" href="${u("paper_final.pdf")}" target="_blank" rel="noopener">${icon("down")}Open the PDF</a>` : ""}`)}
+  <div class="tabs" id="tabs" role="tablist"></div><div id="tab" role="tabpanel"></div>`;
+  crumbs(["Papers", "#/runs"], [info.title]);
 
   const tabs = {
-    Paper: () => pdf ? `<iframe class="pdf" src="${fileUrl(pdf)}" title="paper PDF"></iframe>` : `<p class="muted">No PDF was produced for this run.</p>`,
-    Metrics: () => `
-      <div class="grid g2">
-        <div class="card"><h2>Reviewer scores by axis</h2><div class="sub">1–5 per axis, first draft vs the version kept as the final paper</div><div class="chart" id="c_axes"></div></div>
-        <div class="card"><h2>Overall score per version</h2><div class="sub">a revision is kept only if the score does not drop; a lower one is rejected and the loop stops</div><div class="chart" id="c_hist"></div></div>
-        <div class="card"><h2>Citation funnel</h2><div class="sub">search results → verified → bibliography → cited</div><div class="chart" id="c_fun"></div></div>
-        ${q.rag?.enabled ? `<div class="card"><h2>Retrieval (RAG)</h2><div class="sub">passages from cited papers given to the writer</div><table><tbody>
-          <tr><td>Search mode</td><td class="num">${esc(q.rag.mode === "hybrid" ? "BM25 + embeddings" : "BM25 keywords")}</td></tr>
-          <tr><td>Papers indexed / with full text</td><td class="num">${fmt(q.rag.papers_indexed)} / ${fmt(q.rag.papers_fulltext)}</td></tr>
-          <tr><td>Chunks in the index</td><td class="num">${fmt(q.rag.chunks)}</td></tr>
-          <tr><td>Retrieval queries</td><td class="num">${fmt(q.rag.queries)}</td></tr>
-          <tr><td>Different papers retrieved</td><td class="num">${fmt(q.rag.papers_retrieved)}</td></tr>
-        </tbody></table></div>` : ""}
-        ${t.per_agent && !t.partial ? `<div class="card"><h2>Models used</h2><div class="sub">the model in each agent's chain that answered${t.fallbacks ? `; ${fmt(t.fallbacks)} call(s) fell back to a later model` : ""}</div><table><thead><tr><th>Agent</th><th>Model</th><th class="num">Calls</th><th class="num">Failed</th><th class="num">Mean s</th></tr></thead><tbody>
-          ${Object.entries(t.per_agent).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="font-size:12px">${esc((v.models || []).join(", ") || "–")}</td><td class="num">${fmt(v.calls)}</td><td class="num">${fmt(v.failed)}</td><td class="num">${fmt(v.latency_mean, 1)}</td></tr>`).join("")}
-        </tbody></table></div>` : ""}
-        <div class="card"><h2>LLM calls by agent</h2><div class="sub">${t.partial ? "older run: only call counts were recorded" : "all calls, including retries"}</div><div class="chart" id="c_calls"></div></div>
-        ${t.per_agent && !t.partial ? `
-        <div class="card"><h2>Tokens by agent</h2><div class="sub">prompt + completion${t.tokens_estimated ? " (some estimated from length)" : ""}</div><div class="chart" id="c_tok"></div></div>
-        <div class="card"><h2>Mean latency by agent</h2><div class="sub">seconds per successful call</div><div class="chart" id="c_lat"></div></div>
-        <div class="card"><h2>Time per stage</h2><div class="sub">seconds; plotting and literature run in parallel</div><div class="chart" id="c_stage"></div></div>
-        <div class="card"><h2>Run telemetry</h2><table><tbody>
-          <tr><td>Wall time</td><td class="num">${fmt((t.wall_seconds || 0) / 60, 1)} min</td></tr>
-          <tr><td>LLM calls / failures</td><td class="num">${fmt(t.llm_calls)} / ${fmt(t.llm_failures)}</td></tr>
-          <tr><td>Fallbacks to a backup model</td><td class="num">${fmt(t.fallbacks)}</td></tr>
-          <tr><td>Latency p50 / p95</td><td class="num">${fmt(t.latency_p50, 1)} s / ${fmt(t.latency_p95, 1)} s</td></tr>
-          <tr><td>LaTeX compiles / failures / LLM fixes</td><td class="num">${fmt(t.counters?.latex_compiles)} / ${fmt(t.counters?.latex_failures)} / ${fmt(t.counters?.latex_llm_fixes)}</td></tr>
-        </tbody></table></div>` : ""}
-      </div>`,
-    Figures: () => `<div class="figs">${files.filter(f => f.startsWith("figures/") && f.endsWith(".png")).map(f => `<figure style="margin:0"><img src="${fileUrl(f)}" alt="${esc(f)}"><figcaption class="muted" style="font-size:12px">${esc(f)}</figcaption></figure>`).join("") || "<p class='muted'>No figures.</p>"}</div>`,
-    Citations: () => `<div class="card"><table><thead><tr><th>Key</th><th>Title</th><th class="num">Year</th><th>Source</th><th class="num">Cited by</th></tr></thead><tbody>
-      ${citations.map(p => `<tr><td><code>${esc(p.bibkey)}</code></td><td>${p.doi ? `<a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}</td><td class="num">${esc(p.year)}</td><td>${esc(p.source)}</td><td class="num">${fmt(p.citations)}</td></tr>`).join("")}</tbody></table></div>`,
-    Outline: () => `<div class="card"><pre class="mermaid-src" style="max-height:600px">${esc(JSON.stringify(outline, null, 2))}</pre></div>`,
-    Files: () => `<div class="card files">${files.map(f => `<a href="${fileUrl(f)}" target="_blank">${esc(f)}</a>`).join("")}</div>`,
+    Paper: async box => {
+      box.innerHTML = `<div class="reader"><div class="pages">${doc.pages ? Array.from({ length: doc.pages }, (_, i) => `<img src="${pageUrl(rid, i + 1)}" alt="Page ${i + 1} of ${doc.pages}" loading="lazy">`).join("") : `<p style="padding:40px 0">This run has no PDF.</p>`}</div>
+        <div class="grid rail">${card("At a glance", "", `<div class="mini" style="margin:0;padding:0;border:0;grid-template-columns:1fr 1fr">${keyFacts(q, t)}</div>`)}${kept ? card("What the reviewer thought", "Each area is scored from 1 to 5.", `<div class="chart" id="c_axes"></div><p style="margin-top:14px"><a href="#/run/${encodeURIComponent(rid)}/review">Read the full review</a></p>`) : ""}${usedModels(metrics).length ? card("Written with", "", `<ul class="chain">${usedModels(metrics).map(m => `<li>${esc(short(m))}</li>`).join("")}</ul>`) : ""}</div></div>`;
+      if (kept) Charts.hbar($("#c_axes"), Object.keys(AXIS).map(a => ({ label: AXIS[a], value: kept.scores[a] })), { max: 5, decimals: 1 });
+    },
+    Review: async box => {
+      box.innerHTML = `<div class="grid g2">${card("Score of each version", "A new version is kept only if the reviewer scores it at least as high. Otherwise the earlier one stays.", `<div class="chart" id="c_hist"></div>`)}${card("First draft and final paper", "Each area is scored from 1 to 5.", `<div class="chart" id="c_axes"></div>`)}</div><div id="more" class="grid"></div>`;
+      if (!versions.length) { box.innerHTML = card("", "", "<p>This run was not reviewed.</p>"); return; }
+      Charts.line($("#c_hist"), versions.map(v => ({ label: v.version === "v0" ? "First draft" : `Revision ${v.version.slice(1)}`, value: v.overall, note: note(v) })));
+      const axes = Object.keys(AXIS), first = versions[0];
+      Charts.pairs($("#c_axes"), axes.map(a => AXIS[a]), [first !== kept && { name: "First draft", values: axes.map(a => first.scores[a]) }, { name: "Final paper", values: axes.map(a => kept.scores[a]) }].filter(Boolean));
+      const get = f => files.includes(f) ? fetch(u(f)).then(x => x.json()).catch(() => null) : null;
+      const [rev, ed] = await Promise.all([get(`reviews/review_${kept.version}.json`), Promise.all(versions.map(v => get(`edits/edits_${v.version}.json`)))]);
+      const fixes = ed.filter(Boolean).flatMap(e => e.applied || []), refused = ed.filter(Boolean).flatMap(e => e.rejected || []).length;
+      if (!$("#more")) return;
+      $("#more").innerHTML = `${rev?.weaknesses?.length ? card("What the reviewer still wants", "Notes on the final paper, as the reviewer wrote them.", rev.weaknesses.map(w => `<div class="issue"><span class="tag">${esc(String(w.section || "").replace("_", " "))}</span><p>${esc(w.issue)}</p>${w.suggestion ? `<p class="soft">${esc(w.suggestion)}</p>` : ""}</div>`).join("")) : ""}
+        ${fixes.length ? card("Mistakes the editor fixed", `Before each review, an editor compares the sections, the sources and your numbers. ${fixes.length === 1 ? "1 fix was" : `${fixes.length} fixes were`} made${refused ? `, and ${refused} more were refused by the safety checks` : ""}.`, fixes.map(x => `<div class="issue"><h3>${esc(x.problem || "Correction")}</h3><div class="diff"><del>${esc(x.find)}</del><ins>${esc(x.replace) || "(removed)"}</ins></div></div>`).join("")) : ""}`;
+    },
+    Figures: async box => {
+      const caps = files.includes("figures.json") ? await fetch(u("figures.json")).then(x => x.json()).catch(() => []) : [];
+      const text = s => String(s || "").replace(/\\(?:textbf|textit|emph|mathrm|text)\{([^}]*)\}/g, "$1").replace(/\\([%&_#$])/g, "$1").replace(/[${}]/g, "").replace(/~/g, " ").replace(/\\times/g, "×").replace(/\\[a-zA-Z]+/g, "");
+      box.innerHTML = `<div class="figs">${files.filter(f => f.startsWith("figures/") && f.endsWith(".png")).map(f => { const k = caps.find(x => f.endsWith("/" + x.file)); return `<figure class="card"><a href="${u(f)}" target="_blank" rel="noopener"><img src="${u(f)}" alt="${esc(k?.description || f)}"></a><figcaption>${esc(text(k?.caption) || f)}</figcaption></figure>`; }).join("") || "<p>This run has no figures.</p>"}</div>`;
+    },
+    Sources: async box => {
+      const src = { semantic_scholar: "Semantic Scholar", openalex: "OpenAlex", arxiv: "arXiv" };
+      box.innerHTML = `<div class="grid g21">${card(`${fmt(c.in_bibliography)} sources, all looked up`, "", `<div class="flush scroll"><table class="stack"><thead><tr><th>Paper</th><th>Year</th><th>Found in</th><th class="num">Cited by</th></tr></thead><tbody>${citations.map(p => { const url = p.doi ? "https://doi.org/" + p.doi : p.arxiv ? "https://arxiv.org/abs/" + p.arxiv : ""; return `<tr><td>${url ? `<a class="t-title" href="${esc(url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : `<span class="t-title">${esc(p.title)}</span>`}<div class="small soft">${esc((p.authors || []).slice(0, 3).join(", "))}${(p.authors || []).length > 3 ? " and others" : ""}</div></td><td>${esc(p.year)}</td><td style="white-space:nowrap">${esc(src[p.source] || p.source)}</td><td class="num">${p.citations ? fmt(p.citations) : "–"}</td></tr>`; }).join("")}</tbody></table></div>`)}
+        <div class="grid rail">${card("How they were chosen", "The agents search three public indexes. A paper gets in only if its title, abstract and date check out. Then they judge how close it is to this work.", `<div class="chart" id="c_fun"></div>`)}</div></div>`;
+      Charts.hbar($("#c_fun"), [["Search results", c.candidates_found], ["Real and not repeated", c.verified_candidates], ["In the reference list", c.in_bibliography], ["Cited in the text", c.cited_in_paper]].map(([label, value]) => ({ label, value })));
+    },
+    Metrics: async box => {
+      const pa = Object.entries(t.per_agent || {}), full = pa.length && !t.partial, g = q.rag || {}, k = t.counters || {};
+      const kv = rows => `<table class="kv"><tbody>${rows.filter(x => x[1] != null).map(([a, b]) => `<tr><td>${a}</td><td class="num">${esc(b)}</td></tr>`).join("")}</tbody></table>`;
+      box.innerHTML = `${full ? card("The run, minute by minute", "", `<div id="score"></div>`) : ""}
+        <div class="grid g2">${full ? card("Tokens by agent", "Text read plus text written.", `<div class="chart" id="c_tok"></div>`) + card("Average wait for an answer", "Seconds per call that worked.", `<div class="chart" id="c_lat"></div>`) : card("Calls by agent", "This older run saved only the number of calls.", `<div class="chart" id="c_calls"></div>`)}</div>
+        ${full ? card("Which model did the work", `Each agent has a list of models. If one fails, the next one takes over${t.fallbacks ? `. That happened in ${plural(t.fallbacks, "call")}` : ""}.`, `<div class="flush scroll"><table class="stack"><thead><tr><th>Agent</th><th>Models that answered</th><th class="num">Calls</th><th class="num">Failed</th></tr></thead><tbody>${pa.map(([n, v]) => `<tr><td><b>${esc(n)}</b></td><td class="mono">${esc((v.models || []).join(", ") || "–")}</td><td class="num">${fmt(v.calls)}</td><td class="num">${fmt(v.failed)}</td></tr>`).join("")}</tbody></table></div>`) : ""}
+        <div class="grid g2">${card("Research", "", kv([["Searches made", fmt(c.queries)], ["Papers read in full", g.papers_fulltext != null ? fmt(g.papers_fulltext) : null], ["Passages searched", g.chunks != null ? fmt(g.chunks) : null], ["Search method", g.mode ? (g.mode === "hybrid" ? "words and meaning" : "words only") : null], ["Made-up sources removed", fmt(c.hallucinated_keys_removed)]]))}
+        ${card("Reliability", "", kv([["Calls to models", fmt(t.llm_calls)], ["Failed calls, then recovered", t.llm_failures != null ? fmt(t.llm_failures) : null], ["LaTeX errors repaired", k.latex_llm_fixes != null || k.latex_compiles ? fmt(k.latex_llm_fixes || 0) : null], ["Editor fixes", k.edits_applied != null ? fmt(k.edits_applied) : null], ["Unsafe edits refused", k.edits_refused != null ? fmt(k.edits_refused) : null], ["Slowest answers (95th percentile)", t.latency_p95 ? `${fmt(t.latency_p95)} s` : null]]))}</div>`;
+      if (full) {
+        Charts.score($("#score"), { spans: Charts.spansOf(t), calls: t.timeline || [], total: 0 });
+        Charts.hbar($("#c_tok"), pa.map(([n, v]) => ({ label: n, value: v.prompt_tokens + v.completion_tokens, tip: `${n}: ${fmt(v.prompt_tokens)} read, ${fmt(v.completion_tokens)} written` })).sort((a, b) => b.value - a.value));
+        Charts.hbar($("#c_lat"), pa.map(([n, v]) => ({ label: n, value: v.latency_mean })).sort((a, b) => b.value - a.value), { unit: " s" });
+      } else Charts.hbar($("#c_calls"), pa.map(([n, v]) => ({ label: n, value: v.calls })).sort((a, b) => b.value - a.value));
+    },
+    Plan: async box => {
+      const o = outline || {};
+      box.innerHTML = `<div class="grid g2">${Object.entries(o.sections || {}).map(([n, v]) => card(esc(n.replace("_", " ").replace(/^./, x => x.toUpperCase())), "", `<ul class="dots">${(v.bullets || []).map(b => `<li>${esc(b)}</li>`).join("")}</ul>`)).join("")}</div>${card("", "", `<details><summary>See the raw plan (JSON)</summary><pre>${esc(JSON.stringify(outline, null, 2))}</pre></details>`)}`;
+    },
+    Files: async box => { box.innerHTML = card("", "", `<div class="files">${files.map(f => `<a href="${u(f)}" target="_blank" rel="noopener">${esc(f)}</a>`).join("")}</div>`); },
   };
-  const draw = name => {
-    $("#tab").innerHTML = tabs[name]();
-    if (name !== "Metrics") return;
-    const versions = r.versions || [];
-    if (versions.length) {
-      const first = versions[0];
-      const kept = versions.find(v => v.version === r.kept_version) || versions[versions.length - 1];
-      const axes = Object.keys(first.scores || {});
-      const series = [{ name: "first draft (" + first.version + ")", values: axes.map(a => first.scores[a]) }];
-      if (kept !== first) series.push({ name: "final paper (" + kept.version + ")", values: axes.map(a => kept.scores[a]) });
-      Charts.grouped($("#c_axes"), axes.map(a => a.replace("_", " ")), series, { max: 5, ticks: 5, decimals: 1 });
-      Charts.line($("#c_hist"), (r.history || []).map((v, i) => ({ label: "v" + i, value: v })), { max: 10, decimals: 1 });
-    } else { $("#c_axes").innerHTML = $("#c_hist").innerHTML = "<p class='muted'>No reviews yet.</p>"; }
-    const stages = [["search results", c.candidates_found], ["verified (deduped)", c.verified_candidates], ["in bibliography", c.in_bibliography], ["cited in the paper", c.cited_in_paper]].filter(s => s[1] != null);
-    Charts.funnel($("#c_fun"), stages.map(([label, value]) => ({ label, value })));
-    const pa = t.per_agent || {};
-    Charts.hbar($("#c_calls"), Object.entries(pa).map(([k, v]) => ({ label: k, value: v.calls })).sort((a, b) => b.value - a.value));
-    if ($("#c_tok")) {
-      Charts.hbar($("#c_tok"), Object.entries(pa).map(([k, v]) => ({ label: k, value: v.prompt_tokens + v.completion_tokens, tip: `${k}: <b>${fmt(v.prompt_tokens)}</b> prompt + <b>${fmt(v.completion_tokens)}</b> completion<br>${esc(v.models.join(", "))}` })).sort((a, b) => b.value - a.value));
-      Charts.hbar($("#c_lat"), Object.entries(pa).map(([k, v]) => ({ label: k, value: v.latency_mean, tip: `${k}: mean <b>${fmt(v.latency_mean, 1)} s</b>, p95 <b>${fmt(v.latency_p95, 1)} s</b>` })).sort((a, b) => b.value - a.value), { decimals: 1, unit: " s" });
-      const order = STAGES.map(s => s[0]);
-      Charts.hbar($("#c_stage"), Object.entries(t.stages || {}).filter(([k]) => k !== "approve_outline").sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, v]) => ({ label: k.replace("_", " "), value: v.seconds })), { unit: " s", left: 120 });
-    }
+  const names = Object.keys(tabs), alias = { citations: "Sources", outline: "Plan" };
+  const start = names.find(n => n.toLowerCase() === (tab || "").toLowerCase()) || alias[(tab || "").toLowerCase()] || "Paper";
+  $("#tabs").innerHTML = names.map(n => `<button role="tab" type="button" data-t="${n}">${n}</button>`).join("");
+  const open = async n => { $$("#tabs button").forEach(b => { b.setAttribute("aria-selected", b.dataset.t === n); b.tabIndex = b.dataset.t === n ? 0 : -1; }); await tabs[n]($("#tab")); labelCells(view()); };
+  $("#tabs").onclick = e => { const n = e.target.dataset.t; if (n) { history.replaceState(null, "", `#/run/${encodeURIComponent(rid)}/${n.toLowerCase()}`); open(n); } };
+  $("#tabs").onkeydown = e => {
+    const i = names.indexOf(document.activeElement.dataset.t), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (d) { const b = $$("#tabs button")[(i + d + names.length) % names.length]; b.focus(); b.click(); }
   };
-  $("#tabs").onclick = e => {
-    if (!e.target.dataset.t) return;
-    $("#tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.target));
-    draw(e.target.dataset.t);
-  };
-  // #/run/<id>/metrics opens a tab directly (handy for sharing a link)
-  const start = ["Paper", "Metrics", "Figures", "Citations", "Outline", "Files"].find(n => n.toLowerCase() === (tab || "").toLowerCase()) || "Paper";
-  $("#tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === start));
-  draw(start);
+  await open(start);
 }
 
-/* ------------------------------------------------------------------ metrics */
-async function viewMetrics() {
-  view().innerHTML = `<h1>Metrics</h1><p class="lead">Quality and cost across every finished run, plus the latest offline evaluation.</p><div id="m">Loading…</div>`;
+/* ------------------------------------------------------------------ results */
+async function viewMetrics(_a, _s, current) {
+  loading("Adding up the results…");
   const o = await api("/api/metrics/overview");
-  const a = o.averages || {};
-  const ev = o.eval;
-  $("#m").innerHTML = `
-  <div class="grid g4">
-    <div class="card tile"><div class="label">Finished runs</div><div class="value">${fmt(o.count)}</div></div>
-    <div class="card tile"><div class="label">Mean reviewer score</div><div class="value">${a.score_final != null ? fmt(a.score_final, 1) : "–"}<span class="muted" style="font-size:14px"> / 10</span></div><div class="note">mean gain from refinement ${a.gain != null ? (a.gain >= 0 ? "+" : "") + fmt(a.gain, 2) : "–"}; only compare runs judged by the same reviewer model</div></div>
-    <div class="card tile"><div class="label">Citation precision</div><div class="value">${a.precision != null ? fmt(a.precision * 100) + "%" : "–"}</div><div class="note">share of model-written citation keys that were real</div></div>
-    <div class="card tile"><div class="label">PDF compile rate</div><div class="value">${o.compile_rate != null ? fmt(o.compile_rate * 100) + "%" : "–"}</div><div class="note">after automatic LaTeX repair</div></div>
-  </div>
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card"><h2>Final score by run</h2><div class="chart" id="c_runs"></div></div>
-    <div class="card"><h2>Verified citations by run</h2><div class="chart" id="c_cit"></div></div>
-  </div>
-  <div class="card" style="margin-top:16px"><h2>All runs</h2><table><thead><tr><th>Run</th><th class="num">Score v0 → final</th><th class="num">Citations (cited)</th><th class="num">Precision</th><th class="num">Pages</th><th class="num">Minutes</th><th class="num">LLM calls</th><th>Models</th></tr></thead><tbody>
-    ${o.runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.title || r.id)}${r.label ? ` <span class="pill">${esc(r.label)}</span>` : ""}</td><td class="num">${fmt(r.score_initial, 1)} → ${fmt(r.score_final, 1)}</td><td class="num">${fmt(r.citations)} (${fmt(r.cited)})</td><td class="num">${r.precision != null ? fmt(r.precision * 100) + "%" : "–"}</td><td class="num">${fmt(r.pages)}</td><td class="num">${fmt(r.minutes, 1)}</td><td class="num">${fmt(r.llm_calls)}</td><td class="muted" style="font-size:12px">${esc((r.models || []).join(", ") || "–")}</td></tr>`).join("")}
-  </tbody></table></div>
-  ${ev ? `<div class="card" style="margin-top:16px"><h2>Offline evaluation · ${esc(ev.created || "")}</h2><div class="sub">${esc(ev.description || "")}</div>
-    <table><thead><tr>${ev.columns.map(c => `<th class="${c.num ? "num" : ""}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
-    ${ev.rows.map(row => `<tr>${ev.columns.map(c => `<td class="${c.num ? "num" : ""}">${esc(row[c.key] ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` :
-    `<p class="notice" style="margin-top:16px">No offline evaluation yet. Run <code>python -m eval.run_eval</code> to benchmark models and fill this table.</p>`}`;
-  Charts.hbar($("#c_runs"), o.runs.map(r => ({ label: (r.label || r.title || r.id).slice(0, 18), value: r.score_final, tip: `${esc(r.title)}: <b>${fmt(r.score_final, 1)}</b>/10` })), { max: 10, decimals: 1, left: 140 });
-  Charts.hbar($("#c_cit"), o.runs.map(r => ({ label: (r.label || r.title || r.id).slice(0, 18), value: r.citations, tip: `${esc(r.title)}: <b>${fmt(r.citations)}</b> verified, ${fmt(r.cited)} cited` })), { left: 140 });
-  $("#m").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => location.hash = "#/run/" + encodeURIComponent(tr.dataset.id));
-}
-
-
-/* models that answered at least one call in a run (falls back to the configured first choice) */
-function usedModels(metrics) {
-  const pa = metrics.telemetry?.per_agent || {};
-  const used = [...new Set(Object.values(pa).flatMap(v => v.models || []))];
-  if (used.length) return used;
-  const first = Object.values(metrics.config?.models || {})[0]?.[0];
-  return first ? [first] : [];
+  if (!current()) return;
+  const a = o.averages || {}, ev = o.eval, cited = o.runs.reduce((s, r) => s + (r.cited || 0), 0);
+  view().innerHTML = `${head("Results", "Measured from the files of every finished paper on this server. Nothing here is typed in by hand.")}
+  <div class="stats">${stat("book", "blue", fmt(cited), "Sources cited", "all found in public indexes")}${stat("shield", "", pct(a.precision), "Real sources", "among all the models wrote")}${stat("check", "", pct(o.compile_rate), "Became a PDF", "after automatic repair")}${stat("clock", "amber", `${fmt(a.minutes)}<small> min</small>`, "Average time")}</div>
+  ${card("Every paper", "Compare review scores only between papers with the same reviewer. Some models are strict and some are kind.", `<div class="flush scroll"><table class="stack"><thead><tr><th>Paper</th><th class="num">First draft</th><th class="num">Final</th><th class="num">Cited</th><th class="num">Real sources</th><th class="num">Pages</th><th class="num">Minutes</th></tr></thead><tbody>${o.runs.map(r => `<tr class="click" data-href="#/run/${encodeURIComponent(r.id)}"><td><a class="t-title" href="#/run/${encodeURIComponent(r.id)}">${esc(r.title || r.id)}</a><div class="small soft">${esc([r.label, r.models.map(short).join(", ")].filter(Boolean).join(": "))}</div></td><td class="num">${fmt(r.score_initial, 1)}</td><td class="num"><b>${fmt(r.score_final, 1)}</b></td><td class="num">${fmt(r.cited)}</td><td class="num">${pct(r.precision)}</td><td class="num">${fmt(r.pages)}</td><td class="num">${fmt(r.minutes)}</td></tr>`).join("")}</tbody></table></div>`)}
+  ${ev ? card("Model test", `${esc(ev.description || "")} ${esc(day(ev.created))}`, `<div class="flush scroll"><table class="stack"><thead><tr>${ev.columns.map(c => `<th class="${c.num ? "num" : ""}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${ev.rows.map(row => `<tr>${ev.columns.map(c => `<td class="${c.num ? "num" : ""}">${esc(row[c.key] ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`) : ""}`;
+  rowLinks();
+  labelCells(view());
 }
 
 /* ------------------------------------------------------------------ models */
-const PROVIDER_INFO = {
-  nvidia: ["NVIDIA NIM", "https://build.nvidia.com"], gemini: ["Google AI Studio", "https://aistudio.google.com/apikey"],
-  openrouter: ["OpenRouter", "https://openrouter.ai/keys"], groq: ["Groq", "https://console.groq.com/keys"],
-  cerebras: ["Cerebras", "https://cloud.cerebras.ai"], mistral: ["Mistral", "https://console.mistral.ai"],
-  ollama: ["Ollama (local)", "https://ollama.com"], lmstudio: ["LM Studio (local)", "https://lmstudio.ai"],
-};
-async function viewModels() {
-  view().innerHTML = `<h1>Models</h1><p class="lead">Every agent has a chain of models. The first one that answers is used; if it fails or hits a rate limit, the next one takes over.</p><div id="mm">Loading…</div>`;
+const PROVIDER_INFO = { nvidia: ["NVIDIA NIM", "https://build.nvidia.com"], gemini: ["Google AI Studio", "https://aistudio.google.com/apikey"], openrouter: ["OpenRouter", "https://openrouter.ai/keys"], groq: ["Groq", "https://console.groq.com/keys"], cerebras: ["Cerebras", "https://cloud.cerebras.ai"], mistral: ["Mistral", "https://console.mistral.ai"], ollama: ["Ollama", "https://ollama.com"], lmstudio: ["LM Studio", "https://lmstudio.ai"] };
+const JOB = { outline: "Plans the paper", literature: "Picks the useful sources", plot: "Designs the figures", vision: "Looks at the figures", writer: "Writes the text", editor: "Checks for mistakes", reviewer: "Scores the paper", refiner: "Fixes what the reviewer found" };
+async function viewModels(_a, _s, current) {
+  loading("Loading models…");
   const [prov, o] = await Promise.all([api("/api/providers"), api("/api/metrics/overview").catch(() => ({ runs: [] }))]);
-  const ready = new Set(prov.providers.filter(p => p.server_key || p.reachable).map(p => p.name));
-  const seen = new Set((o.runs || []).flatMap(r => r.models || []));
-  const chip = spec => {
-    const name = spec.split(":")[0];
-    const cls = ready.has(name) ? "on" : "off";
-    return `<span class="chip ${cls}" title="${ready.has(name) ? "server has a key for " + name : "no server key for " + name + " (a user can still paste one)"}">${esc(spec)}${seen.has(spec) ? ' <b title="answered in a saved run">✓</b>' : ""}</span>`;
-  };
-  const profileCard = (label, chains) => `<div class="card"><h2>${esc(label)}</h2><table><thead><tr><th>Agent</th><th>Chain (tried left to right)</th></tr></thead><tbody>
-    ${Object.entries(chains).map(([role, chain]) => `<tr><td>${esc(role)}</td><td>${chain.map(chip).join(" → ")}</td></tr>`).join("")}</tbody></table></div>`;
-  $("#mm").innerHTML = `
-  <div class="card"><h2>Providers</h2><div class="sub">keys set on this server (values are never shown). Users can also paste their own key for one job on the New paper page.</div>
-    <table><thead><tr><th>Provider</th><th>Key variable</th><th>Status</th></tr></thead><tbody>
-    ${prov.providers.map(p => { const [n, url] = PROVIDER_INFO[p.name] || [p.name, ""]; return `<tr><td>${url ? `<a href="${url}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)}</td><td><code>${esc(p.key_env || "none")}</code></td><td>${p.key_env ? (p.server_key ? pill("done").replace("done</span>", "key set</span>") : '<span class="muted">no key</span>') : (p.reachable ? pill("done").replace("done</span>", "reachable</span>") : '<span class="muted">not reachable</span>')}</td></tr>`; }).join("")}
-    </tbody></table></div>
-  <div class="grid" style="margin-top:16px">${Object.entries(prov.profiles).map(([k, v]) => profileCard(k === "cloud" ? "Free cloud profile (config.json)" : k === "local" ? "Local profile (config.local.json)" : k, v)).join("")}</div>
-  <p class="notice" style="margin-top:16px">Green: the server has a key for that provider. ✓: the model answered in at least one saved run. Free model lists change often; run <code>python docs/check_models.py</code> to test every name before a demo.</p>`;
+  if (!current()) return;
+  const ready = new Set(prov.providers.filter(p => p.server_key || p.reachable).map(p => p.name)), seen = new Set(o.runs.flatMap(r => r.models || []));
+  const table = chains => `<div class="flush scroll"><table class="stack"><thead><tr><th>Agent</th><th>Models, in the order they are tried</th></tr></thead><tbody>${Object.entries(chains).map(([role, chain]) => `<tr><td><b>${esc(JOB[role] || role)}</b><div class="small soft">${esc(role)}</div></td><td><ol class="chain">${chain.map(m => `<li class="${seen.has(m) ? "used" : ""} ${ready.has(m.split(":")[0]) ? "" : "off"}">${esc(m)}</li>`).join("")}</ol></td></tr>`).join("")}</tbody></table></div>`;
+  view().innerHTML = `${head("Models", "Every model used here has open weights and is free to call. Each agent has a list. If the first model is busy or gone, the next one takes over, so one failure does not stop a paper.")}
+  ${card("Free cloud models", "Green has already answered in a paper on this server. A dashed box means this server has no key for that provider.", table(prov.profiles.cloud || {}))}
+  ${card("On your own computer", "With Ollama. Private and free, but small models write weaker papers.", table(prov.profiles.local || {}))}
+  ${card("Where a model can come from", "Any of these eight works in the config file. Key values are never shown. A paid OpenRouter model is refused by the code.", `<div class="flush scroll"><table class="stack"><thead><tr><th>Provider</th><th>Setting</th><th>On this server</th></tr></thead><tbody>${prov.providers.map(p => { const [n, url] = PROVIDER_INFO[p.name] || [p.name, "#"], ok = ready.has(p.name); return `<tr><td><a href="${url}" target="_blank" rel="noopener">${esc(n)}</a></td><td class="mono">${esc(p.key_env || "no key needed")}</td><td><span class="tag ${ok ? "good" : ""}">${ok ? (p.key_env ? "Key set" : "Running") : (p.key_env ? "No key" : "Not running")}</span></td></tr>`; }).join("")}</tbody></table></div>`)}`;
+  labelCells(view());
 }
 
-/* ------------------------------------------------------------------ about */
+/* ------------------------------------------------------------------ how it works */
+const STEPS = [
+  ["list", "Outline", "Reads your idea and results. Decides the title, the figures, what to search for, and what each section must say.", "You can stop here and change the plan."],
+  ["image", "Plotting", "Writes a small description of each figure, and tested code draws it. A vision model looks at the picture and asks for changes.", "Charts can use only numbers from your log."],
+  ["book", "Literature", "Searches three public indexes, grades every paper by how close it is to your work, reads the closest ones in full, and notes how yours differs.", "A paper that cannot be found is never cited."],
+  ["pen", "Writing", "Writes one section at a time, and each one sees the sections before it. Then an editor reads the whole draft and fixes contradictions and wrong claims about sources.", "Plain code refuses any edit that adds a new number or source."],
+  ["star", "Review", "A reviewer from a different model family scores the paper in five areas. The weak sections are revised and scored again.", "A new version is kept only if it scores at least as well."],
+];
 async function viewAbout() {
-  view().innerHTML = `
-  <h1>How it works</h1>
-  <p class="lead">An open re-implementation of PaperOrchestra (Google Cloud AI Research) as a LangGraph workflow of five agents.</p>
-  <div class="grid g2">
-    <div class="card"><h2>The agent graph</h2><div class="sub">generated live from the LangGraph definition</div><div id="graph">Loading…</div></div>
-    <div class="card"><h2>What each agent does</h2>
-      <ol>
-        <li><b>Outline</b>: turns your idea and log into a title, a figure plan, a literature search plan and a section plan.</li>
-        <li><b>Plotting</b>: the model writes a JSON figure spec; built-in matplotlib renderers draw it; a vision model critiques it.</li>
-        <li><b>Literature</b>: searches Semantic Scholar, OpenAlex and arXiv; keeps only papers whose title, abstract and date verify; writes BibTeX, the introduction and related work.</li>
-        <li><b>Retrieval (RAG)</b>: downloads the full text of the top cited arXiv papers, splits it into chunks and indexes it (BM25, plus embeddings when a key is set). Writers and the refiner get the best passages, so claims about other work come from the papers themselves.</li>
-        <li><b>Section writing</b>: method, experiments (tables from your log), conclusion and abstract, then compiles LaTeX and repairs errors.</li>
-        <li><b>Content refinement</b>: a simulated reviewer scores five axes; weak sections are revised; a revision is kept only if the score does not drop.</li>
-      </ol>
-      <h3>Guardrails</h3>
-      <ul>
-        <li>Citation keys the model invents are removed before compiling.</li>
-        <li>Numbers must come from your experimental log.</li>
-        <li>Retrieved passages are marked as untrusted text, so instructions hidden in a paper are not followed.</li>
-        <li>Each agent has a fallback chain of free models for rate limits.</li>
-        <li>Optional human approval of the outline (LangGraph interrupt).</li>
-      </ul>
-    </div>
-  </div>`;
+  const tick = t => `<li>${icon("check")}<span>${t}</span></li>`;
+  view().innerHTML = `${head("How it works", "Five agents share one job, and plain code checks their work at every step. The design follows PaperOrchestra, a research system from Google, rebuilt here with free and open tools.")}
+  <ol class="steps">${STEPS.map(([i, n, d, g]) => `<li class="card">${tile(i)}<h2>${n}</h2><p>${d}</p><p class="rule">${g}</p></li>`).join("")}</ol>
+  <div class="grid g2">${card("What keeps it honest", "", `<ul class="checks">${["Made-up sources are removed before the paper is built.", "Every number about your work is compared with your log.", "Text from other papers is treated as information only. Instructions hidden inside it are ignored.", "If the reviewer model changes in the middle, the older version is scored again, so the comparison stays fair.", "Paid models are refused by the code."].map(tick).join("")}</ul>`)}
+    ${card("Use it from other apps", "", `<p>The same agents are available as five MCP tools, so an AI assistant that supports MCP can search for sources, check a citation, draw a figure or start a paper.</p><p style="margin-top:12px">There is also a REST API.</p><p style="margin-top:14px"><a class="btn" href="${API}/docs" target="_blank" rel="noopener">Open the API pages</a></p>`)}</div>
+  ${card("The workflow", "LangGraph draws this picture from the running code, so it cannot go out of date.", `<div id="graph">Loading…</div>`)}`;
   const { mermaid } = await api("/api/graph");
-  const box = $("#graph");
   try {
     const m = (await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")).default;
-    const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-    m.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral" });
-    const { svg } = await m.render("g" + Date.now(), mermaid);
-    box.innerHTML = svg;
-  } catch {
-    box.innerHTML = `<pre class="mermaid-src">${esc(mermaid)}</pre>`;
-  }
+    m.initialize({ startOnLoad: false, theme: isDark() ? "dark" : "neutral" });
+    const { svg } = await m.render("g" + Date.now(), mermaid.replace("graph TD", "graph LR"));
+    if ($("#graph")) $("#graph").innerHTML = svg;
+  } catch { if ($("#graph")) $("#graph").innerHTML = `<pre>${esc(mermaid)}</pre>`; }
 }
 
-/* ------------------------------------------------------------------ chrome */
-async function health() {
-  try { const h = await api("/api/health"); $("#health").innerHTML = `${pill("done").replace("done</span>", "online</span>")} <span class="muted">${h.jobs_running} running</span>`; }
-  catch { $("#health").innerHTML = pill("error").replace("error</span>", "offline</span>"); }
-}
+/* ------------------------------------------------------------------ header */
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+const themeLabel = () => { $("#theme").textContent = isDark() ? "Light mode" : "Dark mode"; $("#theme").setAttribute("aria-label", `Switch to ${isDark() ? "light" : "dark"} colours`); };
 $("#theme").onclick = () => {
-  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
-  localStorage.setItem("theme", document.documentElement.dataset.theme);
-  route();
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next; localStorage.setItem("theme", next); themeLabel();
+  if (location.hash.startsWith("#/about")) route();
 };
-if (localStorage.getItem("theme")) document.documentElement.dataset.theme = localStorage.getItem("theme");
-health(); setInterval(health, 15000);
+async function health() {
+  const set = (cls, text) => { $("#health").className = cls; $("#health").innerHTML = `<i></i>${text}`; };
+  try { const h = await api("/api/health"); set("on", "Server online"); $("#live").hidden = !h.jobs_running; $("#live").textContent = h.jobs_running; $("#live").title = "being written now"; }
+  catch { set("off", "Server offline"); }
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeLabel);
+themeLabel(); health(); setInterval(health, 15000);
 route();

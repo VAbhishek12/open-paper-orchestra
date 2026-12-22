@@ -30,6 +30,7 @@ class Tracker:
         self.emit = emit or (lambda ev: None)
         self.calls: list[dict] = []
         self.stages: dict[str, dict] = {}
+        self.spans: list[dict] = []  # when each stage ran, for the timeline in the dashboard
         self.events: list[dict] = []
         self.counters: dict[str, int] = defaultdict(int)
         self.t0 = time.time()
@@ -48,7 +49,8 @@ class Tracker:
     def llm_call(self, role: str, spec: str, latency: float, ok: bool, prompt_tokens: int = 0,
                  completion_tokens: int = 0, estimated: bool = False, error: str | None = None,
                  fallback: bool = False) -> None:
-        rec = {"role": role, "spec": spec, "latency": round(latency, 2), "ok": ok,
+        rec = {"t": round(max(0.0, time.time() - self.t0 - latency), 1), "role": role, "spec": spec,
+               "latency": round(latency, 2), "ok": ok,
                "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
                "estimated_tokens": estimated, "fallback": fallback, "error": (error or "")[:200]}
         with self._lock:
@@ -80,6 +82,7 @@ class Tracker:
                 prev = self.stages.get(name, {"seconds": 0.0, "runs": 0})
                 self.stages[name] = {"seconds": round(prev["seconds"] + dur, 2), "runs": prev["runs"] + 1,
                                      "status": status}
+                self.spans.append({"stage": name, "start": round(start - self.t0, 1), "seconds": dur})
             self.event("stage_end", stage=name, seconds=dur, status=status)
 
     # ------------------------------------------------------------- summary
@@ -113,6 +116,8 @@ class Tracker:
             "latency_p95": _pct(lat_all, 0.95),
             "per_agent": per_role,
             "stages": dict(self.stages),
+            "spans": list(self.spans),
+            "timeline": [{"t": c["t"], "role": c["role"], "s": c["latency"], "ok": c["ok"]} for c in calls],
             "counters": dict(self.counters),
         }
 
@@ -219,6 +224,18 @@ def quality_metrics(run_dir: str | Path) -> dict:
                    "gain": round(final_overall - hist[0], 2) if hist and final_overall is not None else None,
                    "iterations": max(0, len(hist) - 1),
                    "kept_version": _kept_version(reviews, summary.get("stop_reason") or "")}
+
+    # ---- are our own numbers really in the author's material?
+    material = "\n".join((d / "inputs" / n).read_text(encoding="utf-8") for n in ("idea.md", "experimental_log.md")
+                         if (d / "inputs" / n).exists())
+    final_draft = _read_json(d / "draft_final.json", {}) or {}
+    if material and final_draft.get("sections"):
+        from .editor import check_numbers
+        n = check_numbers(final_draft, material)
+        total = n["found"] + n["derived"] + len(n["unknown"])
+        q["numbers"] = {"total": total, "found": n["found"], "derived": n["derived"],
+                        "unknown": sorted(n["unknown"]),
+                        "grounded": round((n["found"] + n["derived"]) / total, 3) if total else None}
 
     # ---- LaTeX / document
     pdf = d / "paper_final.pdf"

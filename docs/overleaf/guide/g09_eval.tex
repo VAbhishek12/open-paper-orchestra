@@ -131,8 +131,8 @@ def test_llm_falls_back_to_next_model_and_tracks(monkeypatch):
             raise LLMError("fatal 401")              # first model fails
         return "hello", {"prompt_tokens": 5, "completion_tokens": 1}
     monkeypatch.setattr(LLM, "_post", fake_post)
-    llm = LLM(["groq:x", "gemini:y"], tracker=Tracker())
-    assert llm.chat("hi") == "hello" and calls == ["groq:x", "gemini:y"]
+    llm = LLM(["groq:x", "nvidia:y"], tracker=Tracker())
+    assert llm.chat("hi") == "hello" and calls == ["groq:x", "nvidia:y"]
 \end{lstlisting}
 
 \subsection{Continuous integration}

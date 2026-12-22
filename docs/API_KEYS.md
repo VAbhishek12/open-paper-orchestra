@@ -1,17 +1,20 @@
 # Free API keys: what to get and where to put them
 
-You don't need every key. One good key is enough to run the cloud profile; more keys give
-the system backups when one provider is slow or out of free quota.
+Everything here is free, and every model used by default has open weights. You don't need every key. The NVIDIA key
+alone runs the whole cloud profile. More keys give the system backups when one provider is slow or out of free quota.
 
 | Priority | Provider | Used for | Get it at | Goes in `.env` as |
 |---|---|---|---|---|
-| 1 (must) | Google AI Studio (Gemini) | reviewer, literature filter, figure checker (vision), embeddings for RAG | https://aistudio.google.com/apikey | `GEMINI_API_KEY` |
-| 2 (must) | NVIDIA NIM | main writer and planner (Nemotron 3 Ultra), figure specs (MiniMax), backup reviewers | https://build.nvidia.com, sign in, "Get API Key" | `NVIDIA_API_KEY` |
-| 3 (good) | OpenRouter | free `:free` models as backups (Nemotron Ultra, Nemotron VL) | https://openrouter.ai/keys | `OPENROUTER_API_KEY` |
-| 4 (optional) | Groq | very fast backup; blocked on some networks and regions | https://console.groq.com/keys | `GROQ_API_KEY` |
-| 5 (nice) | Semantic Scholar | paper search with fewer rate-limit errors | https://www.semanticscholar.org/product/api (form, takes a few days) | `SEMANTIC_SCHOLAR_API_KEY` |
-| 6 (nice) | Cerebras | another fast backup | https://cloud.cerebras.ai | `CEREBRAS_API_KEY` |
+| 1 (must) | NVIDIA NIM | every role: planner, writer and editor (Qwen4 35B), reviewer (Nemotron 3.5 Super VL), source picking (Nemotron 3.5 Lightning) | https://build.nvidia.com, sign in, "Get API Key" | `NVIDIA_API_KEY` |
+| 2 (good) | OpenRouter | backups with names ending in `:free` (GLM, Nemotron, Gemma). The code refuses paid names | https://openrouter.ai/keys | `OPENROUTER_API_KEY` |
+| 3 (good) | Groq | very fast backup for short jobs (gpt-oss-120b); too small a limit for a whole paper; blocked on some networks | https://console.groq.com/keys | `GROQ_API_KEY` |
+| 4 (nice) | Semantic Scholar | paper search with fewer rate-limit errors | https://www.semanticscholar.org/product/api (form, takes a few days) | `SEMANTIC_SCHOLAR_API_KEY` |
+| 5 (nice) | Cerebras | another fast backup, not in the default lists | https://cloud.cerebras.ai | `CEREBRAS_API_KEY` |
+| - | Google AI Studio | supported but not used by default, because Gemini is a closed model | https://aistudio.google.com/apikey | `GEMINI_API_KEY` |
 | - | OpenAlex | paper search, no key needed | - | `OPENALEX_MAILTO` (any email, optional) |
+
+With [Ollama](https://ollama.com) you need no key at all. `ollama pull nomic-embed-text` is worth doing even with cloud
+models: it lets the system search the cited papers by meaning, not only by words.
 
 For hosting you also need free accounts (no keys to paste anywhere):
 

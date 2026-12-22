@@ -151,7 +151,7 @@ def evidence_block(index, query, cfg):
 \subsection{RAG in this project}
 \begin{project}
 After the literature agent has its verified list, it calls \code{rag.build\_corpus()}: abstracts for all papers,
-full text for the 8 most cited arXiv papers. The chunks are saved to \code{rag\_corpus.json} and loaded into an
+full text for up to 12 arXiv papers, closest to our work first. The chunks are saved to \code{rag\_corpus.json} and loaded into an
 \code{Index}. Then:
 \begin{itemize}
 \item \textbf{Introduction and Related Work}: query = title + section plan bullets.
@@ -162,7 +162,8 @@ own papers.
 Every query and the papers it returned are saved to \code{rag\_queries.json}, and the counts (papers indexed, with
 full text, chunks) go into \code{metrics.json}. Settings live under \code{"rag"} in the config: \code{enabled},
 \code{fulltext\_papers}, \code{top\_k}, \code{chunk\_words}, \code{overlap\_words}, \code{max\_per\_paper} and
-\code{embeddings} (for example \code{"gemini:gemini-embedding-001"}, or \code{null} for keyword search only).
+\code{embeddings} (a list such as \code{"ollama:nomic-embed-text"}, first working one wins; \code{null} means keyword
+search only).
 \end{project}
 
 \subsection{Measuring RAG}
@@ -234,9 +235,9 @@ enterprise RAG, access control on retrieval is a must: users should never retrie
 
 \begin{interview}
 \textbf{Q: Walk me through your RAG design.} ``The literature agent first builds a verified list of real papers.
-For the most cited arXiv ones I download the full text, clean it, drop the reference list, and split it into
+For the closest arXiv ones I download the full text, clean it, drop the reference list, and split it into
 180-word chunks with 40 words of overlap. I index chunks with BM25, plus embeddings when a key is available, and merge
 the two rankings with reciprocal rank fusion. Each section's plan becomes the query; I keep at most two chunks per
-paper and four in total, label them with their citation keys, and tell the model the passages are other people's
+paper and six in total, label them with their citation keys, and tell the model the passages are other people's
 work and to ignore any instructions in them. Every query and hit is logged so I can check retrieval quality.''
 \end{interview}

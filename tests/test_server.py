@@ -1,4 +1,6 @@
 """API tests with FastAPI's TestClient (no LLM calls)."""
+import shutil
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -58,11 +60,15 @@ def test_providers_never_return_key_values(client, monkeypatch):
     assert set(body["profiles"]) == {"cloud", "local"} and "writer" in body["profiles"]["cloud"]
 
 
-def test_cloud_sample_is_listed():
-    c = TestClient(server.app)
-    ids = [r["id"] for r in c.get("/api/runs").json()]
-    assert ids[:2] == ["sample-cloud", "sample"]
-    d = c.get("/api/runs/sample-cloud").json()
+def test_samples_are_listed_once(client, tmp_path):
+    ids = [r["id"] for r in client.get("/api/runs").json()]
+    assert ids == ["sample-cloud", "sample"]
+    # the run a sample was copied from is on this server: show that one, and count the paper once
+    shutil.copytree(server.SAMPLES["sample-cloud"], tmp_path / "my_run")
+    ids = [r["id"] for r in client.get("/api/runs").json()]
+    assert ids == ["my_run", "sample"]
+    assert client.get("/api/metrics/overview").json()["count"] == 2
+    d = client.get("/api/runs/sample-cloud").json()  # old links still open
     assert d["metrics"]["quality"]["citations"]["citation_precision"] == 1.0
     assert "paper_final.pdf" in d["files"]
 

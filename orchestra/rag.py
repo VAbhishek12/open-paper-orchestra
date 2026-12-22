@@ -22,7 +22,7 @@ import requests
 from .literature import UA, _RateLimiter
 from .llm import PROVIDERS
 
-DEFAULTS = {"enabled": True, "fulltext_papers": 8, "top_k": 4, "chunk_words": 180,
+DEFAULTS = {"enabled": True, "fulltext_papers": 12, "top_k": 4, "chunk_words": 180,
             "overlap_words": 40, "max_per_paper": 2, "embeddings": None}
 
 _pdf_rl = _RateLimiter(3.0)  # arXiv asks for at most one request every 3 seconds
@@ -104,6 +104,12 @@ class BM25:
         return [i for _, i in sorted(scores, key=lambda x: (-x[0], x[1]))]
 
 
+def make_embedders(specs: str | list | None, keys: dict | None = None) -> list:
+    """One embedder for every "provider:model" that can be used here, in order of preference."""
+    specs = [specs] if isinstance(specs, str) else specs or []
+    return [e for e in (make_embedder(s, keys) for s in specs) if e]
+
+
 def make_embedder(spec: str | None, keys: dict | None = None):
     """Return `texts -> vectors` for "provider:model", or None if that provider has no key."""
     if not spec:
@@ -124,7 +130,7 @@ def make_embedder(spec: str | None, keys: dict | None = None):
             for attempt in range(3):  # a dropped connection or a busy server should not switch RAG off for the run
                 try:
                     r = requests.post(url, headers={"Authorization": f"Bearer {key}"},
-                                      json={"model": model, "input": texts[i:i + 32]}, timeout=120)
+                                      json={"model": model, "input": texts[i:i + 32]}, timeout=60)
                     if r.status_code == 429 or r.status_code >= 500:
                         raise requests.HTTPError(f"retryable {r.status_code}", response=r)
                     r.raise_for_status()
@@ -136,6 +142,7 @@ def make_embedder(spec: str | None, keys: dict | None = None):
                     time.sleep(2 * (attempt + 1))
             out += [d["embedding"] for d in r.json()["data"]]
         return out
+    embed.spec = spec
     return embed
 
 
@@ -157,14 +164,19 @@ class Index:
     def __init__(self, chunks: list[dict], embedder=None, log=print):
         self.chunks = chunks  # [{"key": bibkey, "title": ..., "text": ...}]
         self.bm25 = BM25([tokenize(c["title"] + " " + c["text"]) for c in chunks])
-        self.embedder, self.vectors = embedder, None
+        self.embedder, self.vectors = None, None
         self.queries: list[dict] = []
         self._lock = threading.Lock()
-        if embedder and chunks:
+        for emb in (embedder if isinstance(embedder, list) else [embedder] if embedder else []) if chunks else []:
+            name = getattr(emb, "spec", "embeddings")
             try:
-                self.vectors = embedder([c["text"] for c in chunks])
+                self.vectors, self.embedder = emb([c["text"] for c in chunks]), emb
+                log(f"   [rag] keyword and meaning search ready ({len(chunks)} passages, {name})")
+                break
             except Exception as e:
-                log(f"   [rag] embeddings unavailable, using keyword search only: {str(e)[:80]}")
+                log(f"   [rag] {name} unavailable: {str(e)[:80]}")
+        if chunks and not self.vectors:
+            log("   [rag] using keyword search only")
 
     @property
     def mode(self) -> str:
@@ -194,9 +206,10 @@ class Index:
 
 
 def build_corpus(papers: list[dict], cfg: dict, cache_dir: Path, log=print) -> tuple[list[dict], dict]:
-    """Chunk every selected paper: abstract for all, full text for the most cited arXiv ones."""
+    """Chunk every selected paper: abstract for all, full text for the closest arXiv ones."""
     s = settings(cfg)
-    arxiv = sorted((p for p in papers if p.get("arxiv")), key=lambda p: -(p.get("citations") or 0))
+    arxiv = sorted((p for p in papers if p.get("arxiv")),
+                   key=lambda p: (-(p.get("relevance") or 0), -(p.get("citations") or 0)))
     full = {}
     for p in arxiv[:s["fulltext_papers"]]:
         text = fetch_fulltext(p, cache_dir)

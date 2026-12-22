@@ -34,6 +34,13 @@ class LLMError(RuntimeError):
     pass
 
 
+def costs_money(spec: str) -> bool:
+    """OpenRouter sells most models and gives some away under names ending in ":free". The project must never spend
+    money by accident, so any other OpenRouter name is refused unless ALLOW_PAID_MODELS=1 is set."""
+    provider, _, model = spec.partition(":")
+    return provider == "openrouter" and not model.endswith(":free") and os.environ.get("ALLOW_PAID_MODELS") != "1"
+
+
 def load_dotenv(path: str | Path = ".env") -> None:
     """Minimal .env loader (no external dependency)."""
     p = Path(path)
@@ -53,14 +60,37 @@ def _image_part(path: str | Path) -> dict:
 
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.S)
+_MAX_BUDGET = 16_000  # highest output limit we ask for when an answer was cut off
+
+# Models that just failed, shared by every agent: {spec: time when it may be tried again}
+_resting: dict[str, float] = {}
+
+
+def _rest(spec: str, seconds: float) -> None:
+    _resting[spec] = time.time() + seconds
+
+
+def _post_json(url: str, headers: dict, body: dict, timeout: float) -> requests.Response:
+    """POST with a limit on the whole call. The normal `timeout` only limits the gap between bytes, and some free
+    servers send a blank line every few seconds, so a stuck call would never end."""
+    end = time.time() + timeout
+    r = requests.post(url, headers=headers, json=body, timeout=(15, timeout), stream=True)
+    parts = []
+    for part in r.iter_content(65536):
+        parts.append(part)
+        if time.time() > end:
+            r.close()
+            raise requests.Timeout(f"no full answer after {timeout:.0f}s")
+    r._content = b"".join(parts)
+    return r
 
 
 class LLM:
     """Calls a chain of provider:model specs with retry + fallback."""
 
     def __init__(self, chain: list[str], temperature: float = 0.7,
-                 max_tokens: int = 4096, timeout: int = 600, log=None,
-                 role: str = "llm", tracker=None, keys: dict | None = None):
+                 max_tokens: int = 4096, timeout: int = 330, log=None,
+                 role: str = "llm", tracker=None, keys: dict | None = None, think: bool = True):
         if isinstance(chain, str):
             chain = [chain]
         self.chain = chain
@@ -72,7 +102,9 @@ class LLM:
         self.tracker = tracker
         # per-run API keys ("bring your own key" in the web app); never written to disk or logs
         self.keys = {k: v for k, v in (keys or {}).items() if v}
+        self.think = think  # False: answer at once. Good for sorting and short text, and several times faster
         self.calls = 0
+        self.last_spec = ""  # the model that gave the latest answer
         self._lock = threading.Lock()
 
     def _key(self, env: str) -> str | None:
@@ -89,10 +121,12 @@ class LLM:
 
     # ------------------------------------------------------------------ core
     def _post(self, spec: str, messages: list[dict], temperature: float,
-              max_tokens: int, json_mode: bool) -> tuple[str, dict]:
+              max_tokens: int, json_mode: bool, think: bool = True) -> tuple[str, dict]:
         provider, _, model = spec.partition(":")
         if provider not in PROVIDERS:
             raise LLMError(f"unknown provider '{provider}' in '{spec}'")
+        if costs_money(spec):
+            raise LLMError(f"fatal: {spec} is a paid model; use a name that ends in :free")
         base, key_env = PROVIDERS[provider]
         headers = {"Content-Type": "application/json"}
         if key_env:
@@ -108,18 +142,28 @@ class LLM:
                 "temperature": temperature, "max_tokens": max_tokens}
         if json_mode and provider in ("groq", "gemini", "openrouter", "mistral", "cerebras"):
             body["response_format"] = {"type": "json_object"}
-        r = requests.post(f"{base}/chat/completions", headers=headers,
-                          json=body, timeout=self.timeout)
+        if not think:
+            if provider == "nvidia":
+                body["chat_template_kwargs"] = {"enable_thinking": False}
+            elif provider == "openrouter":
+                body["reasoning"] = {"enabled": False}
+            elif provider == "groq" and "gpt-oss" in model:
+                body["reasoning_effort"] = "low"
+        elif provider == "nvidia" and "qwen" in model:
+            body["nvext"] = {"max_thinking_tokens": min(3000, max_tokens // 3)}  # without this it can think for minutes
+        r = _post_json(f"{base}/chat/completions", headers, body, self.timeout)
         if r.status_code == 429 or r.status_code >= 500:
             raise LLMError(f"retryable {r.status_code}: {r.text[:200]}")
         if r.status_code >= 400:
             raise LLMError(f"fatal {r.status_code}: {r.text[:300]}")
         data = r.json()
         try:
-            content = data["choices"][0]["message"]["content"] or ""
+            choice = data["choices"][0]
+            content = choice["message"].get("content") or ""
         except (KeyError, IndexError, TypeError):
             raise LLMError(f"bad response: {str(data)[:300]}") from None
-        return _THINK_RE.sub("", content).strip(), (data.get("usage") or {})
+        usage = {**(data.get("usage") or {}), "finish_reason": choice.get("finish_reason")}
+        return _THINK_RE.sub("", content).strip(), usage
 
     def _post_ollama(self, base: str, model: str, messages: list[dict], temperature: float,
                      max_tokens: int, json_mode: bool) -> tuple[str, dict]:
@@ -139,7 +183,7 @@ class LLM:
         if json_mode:
             body["format"] = "json"
         root = base.rsplit("/v1", 1)[0]
-        r = requests.post(f"{root}/api/chat", json=body, timeout=self.timeout)
+        r = requests.post(f"{root}/api/chat", json=body, timeout=max(self.timeout, 900))  # local models are slow
         if r.status_code == 429 or r.status_code >= 500:
             raise LLMError(f"retryable {r.status_code}: {r.text[:200]}")
         if r.status_code >= 400:
@@ -147,12 +191,13 @@ class LLM:
         data = r.json()
         content = (data.get("message") or {}).get("content") or ""
         usage = {"prompt_tokens": data.get("prompt_eval_count") or 0,
-                 "completion_tokens": data.get("eval_count") or 0}
+                 "completion_tokens": data.get("eval_count") or 0,
+                 "finish_reason": data.get("done_reason")}
         return _THINK_RE.sub("", content).strip(), usage
 
     def chat(self, prompt: str, system: str | None = None, images=None,
              temperature: float | None = None, max_tokens: int | None = None,
-             json_mode: bool = False, retries: int = 3) -> str:
+             json_mode: bool = False, retries: int = 3, think: bool | None = None) -> str:
         user_content: str | list = prompt
         if images:
             user_content = [{"type": "text", "text": prompt}] + [_image_part(i) for i in images]
@@ -165,15 +210,28 @@ class LLM:
         errors = []
         prompt_chars = sum(len(m["content"]) if isinstance(m["content"], str) else len(prompt)
                            for m in messages)
-        for pos, spec in enumerate(self.chain):
+        now = time.time()
+        order = [s for s in self.chain if _resting.get(s, 0) <= now] or self.chain
+        for spec in order:
+            pos = self.chain.index(spec)
+            budget, partial = mt, ""
+            thinking = self.think if think is None else think
             for attempt in range(retries):
                 t = time.time()
                 try:
                     with self._lock:
                         self.calls += 1
-                    out, u = self._post(spec, messages, temp, mt, json_mode)
+                    out, u = self._post(spec, messages, temp, budget, json_mode, **({} if thinking else {"think": False}))
+                    if u.get("finish_reason") == "length" and provider_can_grow(spec):
+                        # The answer hit the limit. Models that think first can spend all of it before writing.
+                        partial = max(partial, out, key=len)
+                        if budget < _MAX_BUDGET and attempt < retries - 1:
+                            budget, thinking = min(_MAX_BUDGET, max(budget * 2, 4000)), False
+                            raise LLMError("cut off at the output limit")
+                        out = partial
                     if not out:
                         raise LLMError("empty response")
+                    self.last_spec = spec
                     if self.tracker is not None:
                         est = not u.get("prompt_tokens")
                         self.tracker.llm_call(
@@ -188,11 +246,23 @@ class LLM:
                     if self.tracker is not None and "not set" not in msg:
                         self.tracker.llm_call(self.role, spec, time.time() - t, False, error=msg,
                                               fallback=pos > 0)
+                    if "cut off" in msg:
+                        self.log(f"   [llm] {spec} answer was cut off; asking again for a direct answer")
+                        continue
                     if "fatal" in msg or "not set" in msg or "unknown provider" in msg:
+                        if "fatal 404" in msg or "fatal 410" in msg:
+                            _rest(spec, 3600)  # the model name is retired
                         break  # don't retry this spec, move to next
+                    if isinstance(e, requests.ConnectionError) and not provider_can_grow(spec):
+                        break  # no local model server is running on this machine
+                    if isinstance(e, requests.Timeout):
+                        _rest(spec, 600)  # overloaded: other calls should not wait for it as well
+                        self.log(f"   [llm] {spec} is too slow right now; using the next model")
+                        break
                     if attempt == retries - 1:
+                        _rest(spec, 120)
                         break  # last try failed: go to the next model now instead of waiting
-                    wait = 2 ** attempt * 3
+                    wait = 2 ** attempt * 4
                     self.log(f"   [llm] {spec} failed ({msg[:80]}); retry in {wait}s")
                     time.sleep(wait)
         raise LLMError("all models in chain failed:\n  " + "\n  ".join(errors))
@@ -212,25 +282,51 @@ class LLM:
         raise LLMError(f"could not parse JSON from model output: {last[:400]}")
 
 
+def provider_can_grow(spec: str) -> bool:
+    """Local models have a fixed context window, so asking for a longer answer does not help there."""
+    return spec.partition(":")[0] not in ("ollama", "lmstudio")
+
+
 def extract_json(text: str):
     text = text.strip()
     m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     if m:
         text = m.group(1).strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
+    obj = _loads(text)
+    if obj is not None:
+        return obj
     # find the outermost {...} or [...]
     for open_c, close_c in (("{", "}"), ("[", "]")):
         s = text.find(open_c)
         e = text.rfind(close_c)
         if s != -1 and e > s:
-            try:
-                return json.loads(text[s:e + 1])
-            except json.JSONDecodeError:
-                continue
+            obj = _loads(text[s:e + 1])
+            if obj is not None:
+                return obj
     return None
+
+
+def _loads(text: str):
+    """json.loads that also survives LaTeX. Models often write "\\sum" or "\\textbf" with one backslash. The first is
+    not valid JSON at all; the second is read as a tab followed by "extbf"."""
+    for candidate in (text, re.sub(r'(?<!\\)((?:\\\\)*)\\(?!["\\/bfnrtu])', r"\1\\\\", text)):
+        try:
+            return _restore_latex(json.loads(candidate, strict=False))
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def _restore_latex(obj):
+    if isinstance(obj, str):
+        for char, letter in (("\t", "t"), ("\f", "f"), ("\b", "b"), ("\r", "r")):
+            obj = re.sub(re.escape(char) + r"(?=[a-z]{2,})", lambda _m, x=letter: "\\" + x, obj)
+        return obj
+    if isinstance(obj, list):
+        return [_restore_latex(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _restore_latex(v) for k, v in obj.items()}
+    return obj
 
 
 def strip_fences(text: str) -> str:

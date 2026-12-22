@@ -11,12 +11,13 @@ import re
 import threading
 import time
 import uuid
+from functools import lru_cache
 from pathlib import Path
 
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -32,7 +33,7 @@ RUNS_DIR.mkdir(parents=True, exist_ok=True)
 SAMPLE_DIR = ROOT / "examples" / "sample_run"
 # bundled example runs shown on every server (read-only): run id -> folder
 SAMPLES = {"sample-cloud": ROOT / "examples" / "sample_cloud_run", "sample": SAMPLE_DIR}
-SAMPLE_LABELS = {"sample-cloud": "sample · free cloud models", "sample": "sample · local 7B"}
+SAMPLE_LABELS = {"sample-cloud": "Sample, free cloud models", "sample": "Sample, local 7B model"}
 SHORT_LABELS = {"sample-cloud": "cloud sample", "sample": "local 7B sample"}  # chart labels
 EVAL_DIR = ROOT / "eval" / "results"
 MAX_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS", "1"))
@@ -304,21 +305,26 @@ def _run_card(rid: str, d: Path) -> dict:
             "created": m.get("created") or time.strftime("%Y-%m-%d %H:%M", time.localtime(d.stat().st_mtime)),
             "pdf": (d / "paper_final.pdf").exists(),
             "score": (q.get("review") or {}).get("final"),
-            "citations": (q.get("citations") or {}).get("in_bibliography"),
+            "citations": (q.get("citations") or {}).get("cited_in_paper"),
             "minutes": q.get("minutes") or (round(t["wall_seconds"] / 60, 1) if t.get("wall_seconds") else None),
             "tokens": (t.get("prompt_tokens", 0) + t.get("completion_tokens", 0)) if t else None,
+            "pages": (q.get("document") or {}).get("pages"),
             "sample": rid in SAMPLES, "sample_label": SAMPLE_LABELS.get(rid)}
+
+
+def _papers() -> list[tuple[str, Path]]:
+    """Live jobs and finished papers, newest first, then the bundled samples. Stopped half-way runs are hidden, and a
+    sample is left out when the run it was copied from is on this server, so no paper is counted twice."""
+    own = [(d.name, d) for d in sorted(RUNS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+           if d.is_dir() and ((d / "paper_final.tex").exists() or d.name in JOBS)]
+    seen = {(d / "paper_final.tex").read_bytes() for _, d in own if (d / "paper_final.tex").exists()}
+    return own + [(rid, d) for rid, d in SAMPLES.items()
+                  if (d / "paper_final.tex").exists() and (d / "paper_final.tex").read_bytes() not in seen]
 
 
 @app.get("/api/runs")
 def list_runs():
-    cards = []
-    cards += [_run_card(rid, d) for rid, d in SAMPLES.items() if d.exists()]
-    for d in sorted(RUNS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        # finished papers and live jobs; aborted partial runs are hidden
-        if d.is_dir() and ((d / "paper_final.tex").exists() or d.name in JOBS):
-            cards.append(_run_card(d.name, d))
-    return cards
+    return [_run_card(rid, d) for rid, d in _papers()]
 
 
 @app.get("/api/runs/{rid}")
@@ -344,21 +350,42 @@ def run_file(rid: str, path: str):
     return FileResponse(f)
 
 
+@lru_cache(maxsize=96)
+def _page_png(path: str, mtime: float, page: int) -> bytes:
+    import pymupdf
+    with pymupdf.open(path) as doc:
+        if not 1 <= page <= doc.page_count:
+            raise HTTPException(404, "no such page")
+        return doc[page - 1].get_pixmap(dpi=120).tobytes("png")
+
+
+@app.get("/api/runs/{rid}/pages/{page}.png")
+def run_page(rid: str, page: int):
+    """One page of the finished PDF as a picture. Phones cannot show a PDF inside a page, and pictures always work."""
+    pdf = _run_dir(rid) / "paper_final.pdf"
+    if not pdf.is_file():
+        raise HTTPException(404, "no PDF for this run")
+    return Response(_page_png(str(pdf), pdf.stat().st_mtime, page), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/api/metrics/overview")
 def overview():
     """Aggregate metrics over every run plus the latest offline evaluation."""
     runs = []
-    dirs = [(rid, d) for rid, d in SAMPLES.items() if d.exists()] + \
-        [(d.name, d) for d in RUNS_DIR.iterdir() if d.is_dir() and (d / "paper_final.tex").exists()]
-    for rid, d in dirs:
+    for rid, d in _papers():
+        if not (d / "paper_final.tex").exists():
+            continue  # still being written
         m = run_metrics(d)
         q, t = m.get("quality") or {}, m.get("telemetry") or {}
+        n = q.get("numbers") or {}
         c, r, doc = q.get("citations") or {}, q.get("review") or {}, q.get("document") or {}
         runs.append({"id": rid, "title": q.get("title"), "label": SHORT_LABELS.get(rid), "score_initial": r.get("initial"),
                      "score_final": r.get("final"), "gain": r.get("gain"),
                      "citations": c.get("in_bibliography"), "cited": c.get("cited_in_paper"),
                      "coverage": c.get("citation_coverage"), "precision": c.get("citation_precision"),
                      "hallucinated_removed": c.get("hallucinated_keys_removed"),
+                     "numbers_grounded": n.get("grounded"),
                      "pdf": doc.get("pdf_compiled"), "pages": doc.get("pages"),
                      "minutes": q.get("minutes"), "llm_calls": t.get("llm_calls"),
                      "tokens": (t.get("prompt_tokens", 0) + t.get("completion_tokens", 0)) if t else None,

@@ -11,7 +11,7 @@ in a 10-line Python script, (c) through \code{orchestra.llm.LLM}. Print the toke
 \begin{lstlisting}
 from orchestra.llm import LLM, load_dotenv
 load_dotenv(".env")
-llm = LLM(["gemini:gemini-flash-lite-latest", "nvidia:nvidia/nemotron-3-ultra-550b-a55b"])
+llm = LLM(["groq:openai/gpt-oss-120b", "nvidia:qwen/qwen4-35b-a3b"])
 print(llm.chat("Name two famous papers on mixture-of-experts. One line each.", temperature=0))
 \end{lstlisting}
 

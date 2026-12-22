@@ -161,15 +161,38 @@ def arxiv_search(query: str, limit: int = 10) -> list[dict]:
 
 # ------------------------------------------------------------------- unified
 def search(query: str, limit: int = 8) -> list[dict]:
-    """Semantic Scholar first, then OpenAlex, then arXiv."""
+    """Ask all three indexes and merge the answers. Each one misses papers the others have: OpenAlex is strong on
+    published work, arXiv on the newest preprints."""
+    found = []
     for fn in (s2_search, openalex_search, arxiv_search):
         try:
-            res = fn(query, limit)
+            found.append(fn(query, limit))
         except Exception:
-            res = []
-        if res:
-            return res
-    return []
+            found.append([])
+    return merge(p for res in found for p in res)
+
+
+def merge(papers) -> list[dict]:
+    """Drop repeats. The same paper often has a DOI in one index and only an arXiv id in another, so match on DOI,
+    arXiv id or title, and fill gaps in the first copy from the later ones."""
+    out: list[dict] = []
+    seen: dict[str, dict] = {}
+    for p in papers:
+        ids = [k for k in ("doi:" + p["doi"].lower() if p.get("doi") else "",
+                           "arxiv:" + p["arxiv"] if p.get("arxiv") else "",
+                           "t:" + _norm(p["title"])[:80] if p.get("title") else "") if k]
+        first = next((seen[k] for k in ids if k in seen), None)
+        if first is None:
+            first = p
+            out.append(p)
+        else:
+            for f in ("doi", "arxiv", "abstract", "venue", "year", "date"):
+                if not first.get(f) and p.get(f):
+                    first[f] = p[f]
+            first["citations"] = max(first.get("citations") or 0, p.get("citations") or 0)
+        for k in ids:
+            seen[k] = first
+    return out
 
 
 def verify_title(title: str, min_ratio: float = 70.0) -> dict | None:

@@ -96,7 +96,7 @@ lets clients continue from an event number with \code{?since=}.
 \item Nouns in URLs (\code{/api/jobs}, \code{/api/runs/\{id\}}), verbs as HTTP methods.
 \item Long work returns a job ID at once (202-style pattern), with separate endpoints for status and events.
 \item Clear errors: 400 for bad input with a message that says how to fix it (``Add one of these API keys:
-GEMINI\_API\_KEY, ...''), 404 for unknown IDs, 409 when an action does not fit the state (approving a job that is not
+OPENROUTER\_API\_KEY, ...''), 404 for unknown IDs, 409 when an action does not fit the state (approving a job that is not
 waiting).
 \item Safe file serving: the run ID must match \code{[A-Za-z0-9\_.-]+} and the resolved file path must be inside the
 run folder, which blocks \code{../../etc/passwd} style attacks. A test checks this.

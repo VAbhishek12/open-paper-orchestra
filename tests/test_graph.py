@@ -50,6 +50,12 @@ class FakeRefiner(pl.ContentRefinementAgent):
         return new
 
 
+class FakeEditor:
+    def run(self, ctx, draft, papers):
+        ctx.state["edit_report"] = {"applied": [{"find": "x"}], "rejected": []}
+        return draft
+
+
 @pytest.fixture
 def orch(tmp_path, monkeypatch):
     monkeypatch.setattr(pl, "OutlineAgent", FakeOutline)
@@ -61,7 +67,7 @@ def orch(tmp_path, monkeypatch):
     def make(scores, cfg=None):
         o = pl.PaperOrchestra({**CFG, **(cfg or {})}, None, tmp_path / "run", log=lambda m: None,
                               materials={"idea.md": "idea", "experimental_log.md": "log"})
-        o.reviewer, o.refiner = FakeReviewer(scores), FakeRefiner()
+        o.reviewer, o.refiner, o.editor = FakeReviewer(scores), FakeRefiner(), FakeEditor()
         return o
     return make
 
@@ -112,3 +118,20 @@ def test_events_are_streamed(orch, tmp_path):
     o.run()
     types = {e["type"] for e in events}
     assert {"run_start", "stage_start", "stage_end", "review", "run_end"} <= types
+
+
+def test_older_version_is_scored_again_when_the_reviewer_changes(orch):
+    """Two different reviewers give different scores to the same text, so 5 from one does not beat 4 from another."""
+    o = orch([], {"refine_iterations": 1})
+    answers = [(4, "model-a"), (6, "model-b"), (7, "model-b")]  # v0 by a, v1 by b, then v0 again by b
+
+    class Switching(FakeReviewer):
+        def review(self, ctx, tex):
+            score, model = answers.pop(0)
+            return {**FakeReviewer([score]).review(ctx, tex), "models": [model]}
+    o.reviewer = Switching([])
+    o.run()
+    assert not answers
+    final = json.loads((o.ctx.out / "draft_final.json").read_text(encoding="utf-8"))
+    assert "revised" not in final["sections"]["method"]  # 6 < 7 from the same model, so v0 is kept
+    assert (o.ctx.out / "edits" / "edits_v0.json").exists()

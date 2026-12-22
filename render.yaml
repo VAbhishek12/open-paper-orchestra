@@ -12,8 +12,6 @@ services:
         value: "1"
       - key: ALLOWED_ORIGINS        # your GitHub Pages address, e.g. https://YOUR-NAME.github.io
         sync: false
-      - key: GEMINI_API_KEY
-        sync: false
       - key: NVIDIA_API_KEY
         sync: false
       - key: OPENROUTER_API_KEY
