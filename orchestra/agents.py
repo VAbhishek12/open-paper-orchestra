@@ -624,7 +624,7 @@ Write the {sec.upper()} section. {extra}
 def count_words(latex_text: str) -> int:
     """Words a reader sees: no commands, no tables, no figures."""
     t = re.sub(r"\\begin\{(figure|table)\*?\}.*?\\end\{\1\*?\}", " ", latex_text, flags=re.S)
-    t = re.sub(r"\\(?:cite[a-z]*|ref|label|cref)\*?\{[^}]*\}|\\[a-zA-Z]+", " ", t)
+    t = re.sub(r"\\(?:[Cc]ite[a-z]*|ref|label|cref)\*?(?:\[[^\]]*\]){0,2}\{[^}]*\}|\\[a-zA-Z]+", " ", t)
     return len(re.findall(r"[A-Za-z0-9][\w'.-]*", t))
 
 

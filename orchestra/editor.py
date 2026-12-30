@@ -13,7 +13,7 @@ import re
 from orchestra import facts
 
 NUM_RE = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
-CITE_RE = re.compile(r"\\cite[a-z]*\*?\{([^}]*)\}")
+CITE_RE = re.compile(r"\\[Cc]ite[a-z]*\*?(?:\[[^\]]*\]){0,2}\{([^}]*)\}")
 OWN_SECTIONS = ("abstract", "method", "experiments", "conclusion")  # these describe our own work and numbers
 
 

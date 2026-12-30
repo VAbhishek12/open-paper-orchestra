@@ -67,7 +67,10 @@ def render_figure(spec: dict, kind: str = "chart", aspect_ratio: str = "16:9") -
                    "xlabel": "...", "ylabel": "...", "highlight": "series name"}
     kind="diagram": {"nodes": [{"id", "label", "group"}], "edges": [["from", "to", "label"]]}"""
     out = Path(tempfile.mkdtemp(prefix="po_fig_")) / ("figure.png")
-    figmod.render(spec, "diagram" if kind == "diagram" else "chart", out, aspect_ratio)
+    try:
+        figmod.render(spec, "diagram" if kind == "diagram" else "chart", out, aspect_ratio)
+    except Exception as e:
+        return f"The figure could not be drawn: {e}. Please send the spec in the form shown in this tool's description."
     return str(out)
 
 

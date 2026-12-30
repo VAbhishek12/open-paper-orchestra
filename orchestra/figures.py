@@ -88,6 +88,9 @@ def _dots(ax, cats: list[str], series: dict[str, list[float]], hl: str | None) -
 
 def render_chart(spec: dict, out: Path, aspect: str | None = None) -> None:
     cats = [str(c) for c in spec.get("categories") or []]
+    if isinstance(spec.get("series"), list):  # some models write [{"name": ..., "values": [...]}]
+        spec = {**spec, "series": {s.get("name", f"series {i}"): s.get("values") or s.get("data") or []
+                                   for i, s in enumerate(spec["series"], 1) if isinstance(s, dict)}}
     series = {str(k): [float(v) if v is not None else float("nan") for v in vals]
               for k, vals in (spec.get("series") or {}).items()}
     if not series:

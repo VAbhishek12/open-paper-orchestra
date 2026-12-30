@@ -121,7 +121,7 @@ def sanitize(text: str, valid_keys: set[str], valid_figs: set[str]) -> str:
         cmd, keys = m.group(1), [k.strip() for k in m.group(2).split(",")]
         keep = [k for k in keys if k in valid_keys]
         return f"\\{cmd}{{{', '.join(keep)}}}" if keep else ""
-    text = re.sub(r"\\(cite[tp]?\*?|citeauthor|citeyear)\{([^}]*)\}", fix_cite, text)
+    text = re.sub(r"\\([Cc]ite[a-z]*\*?(?:\[[^\]]*\]){0,2})\{([^}]*)\}", fix_cite, text)
 
     def fix_fig(m):
         name = Path(m.group(2)).name

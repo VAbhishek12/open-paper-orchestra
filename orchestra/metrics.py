@@ -129,7 +129,7 @@ class Tracker:
 
 
 # ======================================================================== quality
-CITE_RE = re.compile(r"\\cite[tp]?\*?\{([^}]*)\}")
+CITE_RE = re.compile(r"\\[Cc]ite[a-z]*\*?(?:\[[^\]]*\]){0,2}\{([^}]*)\}")
 
 
 def _cite_keys(text: str) -> set[str]:

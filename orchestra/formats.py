@@ -127,14 +127,14 @@ def plain_cites(text: str, papers: list[dict]) -> str:
     by_key = {p["bibkey"]: p for p in papers if p.get("bibkey")}
 
     def one(m):
-        cmd, keys = m.group(1).rstrip("*"), [k.strip() for k in m.group(2).split(",") if k.strip()]
-        if cmd in ("citet", "citeauthor"):
-            tail = (lambda k: f"~\\cite{{{k}}}") if cmd == "citet" else (lambda k: "")
+        cmd, keys = m.group(1).rstrip("*").lower(), [k.strip() for k in m.group(2).split(",") if k.strip()]
+        if cmd in ("citet", "citealt", "citeauthor"):  # \Citet is \citet at the start of a sentence
+            tail = (lambda k: "") if cmd == "citeauthor" else (lambda k: f"~\\cite{{{k}}}")
             return " and ".join(_surname(by_key.get(k, {})) + tail(k) for k in keys)
-        if cmd == "citeyear":
+        if cmd in ("citeyear", "citeyearpar"):
             return ", ".join(str(by_key.get(k, {}).get("year") or "") for k in keys)
         return f"\\cite{{{', '.join(keys)}}}"
-    return re.sub(r"\\(cite(?:p|t|author|year)?\*?)(?:\[[^\]]*\]){0,2}\{([^}]*)\}", one, text)
+    return re.sub(r"\\([Cc]ite(?:p|t|alp|alt|author|yearpar|year)?\*?)(?:\[[^\]]*\]){0,2}\{([^}]*)\}", one, text)
 
 
 def _aspect(path: Path) -> float:

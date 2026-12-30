@@ -114,7 +114,7 @@ class Lookup:
 
 def _name(t: str) -> str:
     """A row or column name without LaTeX, citations, units and notes in brackets."""
-    t = re.sub(r"\\(?:cite[a-z]*|label|ref)\*?(?:\[[^\]]*\])*\{[^}]*\}|\\[a-zA-Z]+\*?|[${}~]", " ", str(t))
+    t = re.sub(r"\\(?:[Cc]ite[a-z]*|label|ref)\*?(?:\[[^\]]*\])*\{[^}]*\}|\\[a-zA-Z]+\*?|[${}~]", " ", str(t))
     t = _norm(re.sub(r"\([^()]*\)", " ", t))
     same = {"average": "avg", "mean": "avg", "averageaccuracy": "avg", "fullfinetuning": "fullft", "finetuning": "fullft"}
     return same.get(t, t)

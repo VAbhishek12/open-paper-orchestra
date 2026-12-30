@@ -249,3 +249,15 @@ def test_a_rewrite_cannot_lose_figures_or_tables():
     assert new.index("Better") < new.index(fig) < new.index("Last words") < new.index(tab)
     moved = f"{tab}\n\nText.\n\n{fig}"
     assert keep_floats(old, moved) == (moved, [])
+
+
+def test_every_citation_command_is_checked_and_changed():
+    r"""\Citet (start of a sentence) and notes like \citep[see][]{x} were once missed by the check and by the format change."""
+    from orchestra import editor, formats, metrics
+    text = r"\Citet{a} say. So \citep[see][p. 2]{a,b}, \citealp{b}, \Citeauthor{a}, \cite{a}."
+    papers = [{"bibkey": "a", "authors": ["Ann Lee"], "year": 2024}]
+    assert editor.cite_keys(text) == metrics._cite_keys(text) == {"a", "b"}
+    clean = latex.sanitize(text, {"a"}, set())
+    assert "b}" not in clean and r"\Citet{a}" in clean and r"\citep[see][p. 2]{a}" in clean
+    plain = formats.plain_cites(clean, papers)
+    assert plain.startswith(r"Lee~\cite{a} say") and "itet" not in plain and "itep" not in plain and "iteauthor" not in plain
