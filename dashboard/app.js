@@ -103,16 +103,16 @@ async function viewHome(_a, _s, current) {
   const data = best && await api("/api/runs/" + encodeURIComponent(best.id));
   if (!current()) return;
   const q = data?.metrics.quality || {}, t = data?.metrics.telemetry || {}, a = o.averages || {}, cited = o.runs.reduce((n, r) => n + (r.cited || 0), 0);
-  const kept = (q.review?.versions || []).find(v => v.version === q.review.kept_version);
+  const kept = (q.review?.versions || []).find(v => v.version === q.review.kept_version), timed = Charts.spansOf(t).length > 0;
   view().innerHTML = `${head("Dashboard", "Five AI agents turn your idea and results into a research paper, using free and open models only.")}
   ${live.map(r => `<section class="card ask" style="margin-bottom:18px"><div class="card-head" style="margin:0"><div><h2>${esc(r.title && r.title !== r.id ? r.title : "A new paper")}</h2><p>${r.status === "awaiting_approval" ? "The plan is ready. The agents are waiting for you." : "The agents are working on this now."}</p></div><a class="btn primary" href="${linkOf(r)}">${r.status === "awaiting_approval" ? "Check the plan" : "Watch it live"}</a></div></section>`).join("")}
   <div class="stats">${stat("file", "", fmt(o.count), "Finished papers")}${stat("book", "blue", fmt(cited), "Sources cited", "all found in public indexes")}${stat("shield", "", pct(a.precision), "Real sources", "among all the models wrote")}${stat("clock", "amber", `${fmt(a.minutes)}<small> min</small>`, "Average time")}</div>
   ${best ? `<div class="grid g21">${card("Latest paper", "", `<div class="latest"><a href="${linkOf(best)}"><img src="${pageUrl(best.id, 1)}" alt="First page of the paper"></a><div>${best.sample ? `<span class="tag">${esc(best.sample_label)}</span>` : tag(best.status)}<h3><a href="${linkOf(best)}">${esc(best.title)}</a></h3><p class="soft">${esc(day(best.created))}</p><div class="mini">${keyFacts(q, t)}</div></div></div>`, { right: `<a class="btn" href="${linkOf(best)}">Open</a>` })}
     ${card("What the reviewer thought", "Each area is scored from 1 to 5.", kept ? `<div class="chart" id="c_axes"></div><p style="margin-top:14px"><a href="#/run/${encodeURIComponent(best.id)}/review">Read the full review</a></p>` : `<p class="soft">Not reviewed yet.</p>`)}</div>
-    ${card("How it was made", "One line for each agent. Time runs from left to right.", `<div id="score"></div>`)}` : ""}
+    ${timed ? card("How it was made", "One line for each agent. Time runs from left to right.", `<div id="score"></div>`) : ""}` : ""}
   ${card("Recent papers", "", runs.length ? paperTable(runs.slice(0, 5)) : `<div class="empty">${tile("pen")}<h2>No papers yet</h2><p>Bring an idea and a results table. The agents do the rest.</p><a class="btn primary" href="#/new">Write the first paper</a></div>`, { right: runs.length ? `<a class="btn" href="#/runs">See all ${runs.length}</a>` : "" })}`;
   if (kept) Charts.hbar($("#c_axes"), Object.keys(AXIS).map(x => ({ label: AXIS[x], value: kept.scores[x] })), { max: 5, decimals: 1 });
-  if (best) Charts.score($("#score"), { spans: Charts.spansOf(t), calls: t.timeline || [], total: 0 });
+  if (best && timed) Charts.score($("#score"), { spans: Charts.spansOf(t), calls: t.timeline || [], total: 0 });
   rowLinks(); labelCells(view());
 }
 
