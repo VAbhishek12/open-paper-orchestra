@@ -27,6 +27,22 @@ def tables(log: str) -> list[tuple[list[str], dict[str, list[float | None]]]]:
     return out
 
 
+def lists(log: str) -> list[tuple[list[str], dict[str, list[float | None]]]]:
+    """Results written in one line, such as "- LoRA 76.2, DoRA 77.5, Ours 78.9.", in the form of tables(). The heading above
+    the line is the column name."""
+    out, head = [], "in the text"
+    for line in (log or "").splitlines():
+        if line.startswith("#"):
+            head = line.strip("# ").strip() or head
+        parts = [re.fullmatch(r"([A-Za-z][\w+./ -]*?)\s*[:=]?\s+(\d+(?:\.\d+)?)\s*%?", p.strip())
+                 for p in re.split(r"[,;]", line.strip().lstrip("-* ").rstrip(". "))]
+        if len(parts) >= 2 and all(parts) and "|" not in line:
+            rows = {p.group(1): [float(p.group(2))] for p in parts}
+            if len(rows) == len(parts):
+                out.append(([head], rows))
+    return out
+
+
 def own_row(rows, idea: str, name: str = "") -> str | None:
     """The row of the new method. None when it is not clear: a wrong guess would turn every gain around."""
     def said(r, text):
@@ -53,7 +69,7 @@ def _norm(t: str) -> str:
 def gains(log: str, idea: str, name: str = "") -> dict[str, dict[str, float]]:
     """{other row: {column: new method minus that row}}"""
     out: dict[str, dict[str, float]] = {}
-    for cols, rows in tables(log):
+    for cols, rows in tables(log) + lists(log):
         own = own_row(rows, idea, name)
         if not own:
             continue
@@ -194,8 +210,68 @@ def wrong_gains(text: str, g: dict[str, dict[str, float]]) -> list[str]:
         before = re.split(r"\.\s", text[max(0, m.start() - 90):m.start()])[-1]  # which benchmark is this about?
         place = {c: before.rfind(c) for c in g[hit] if c in before}
         about = max(place, key=place.get) if place else None
+        if about and re.search(r"\b(?:average|mean|overall)\b", before[place[about]:], re.I):
+            about = None  # "..., and GSM8K, with an average lead of 2.5 over": it is about the average, not about GSM8K
         right = {abs(g[hit][about])} if about else {abs(v) for v in g[hit].values()}
         if abs(float(m.group(1))) not in right:
             out.append(f'"{m.group(0).strip()}"{f" ({about})" if about else ""} looks wrong. The gaps to {hit} are: '
                        + ", ".join(f"{c} {v:+g}" for c, v in g[hit].items()))
+    return out + _wrong_sums(text, names)
+
+
+def _wrong_sums(text: str, names: dict[str, str]) -> list[str]:
+    """"78.9 versus 77.5 for DoRA, a gain of 1.3 over DoRA": both numbers are right there, and the gap does not fit them."""
+    out = []
+    for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\\])", text):
+        for name in names.values():
+            n = rf"(?:the )?{re.escape(name)}(?![\w-])"
+            theirs = [float(a or b) for a, b in re.findall(
+                rf"(\d+\.\d+)(?:\\?%)? for {n}|(?<![\w-]){n} (?:\(|at |with |reaches )?(\d+\.\d+)", s)]
+            for gap in re.finditer(rf"(\d+\.\d+)(?:\\?%| percentage points?| points?| pp)? (?:over|above|ahead of) {n}", s):
+                rest = s[:gap.start()] + s[gap.end():]
+                if theirs and not any(abs(float(x) - y - float(gap.group(1))) < 0.051
+                                      for x in re.findall(r"\d+\.\d+", rest) for y in theirs):
+                    out.append(f'"{gap.group(0)}" does not fit the numbers in the same sentence ({name} has '
+                               + " and ".join(f"{y:g}" for y in theirs) + ")")
     return out
+
+
+def chart_gaps(spec: dict) -> dict[str, float]:
+    """{"A over B, column": gap} for the values one chart shows, and the average gap when it shows several columns."""
+    cats = [str(c) for c in spec.get("categories") or []]
+    rows = {str(k): v if isinstance(v, list) else [v] for k, v in (spec.get("series") or {}).items()}
+    turned = {c: [v[i] if i < len(v) else None for v in rows.values()] for i, c in enumerate(cats)}
+    out: dict[str, float] = {}
+    for table, cols in ((rows, cats), (turned, list(rows))):
+        for a in table:
+            for b in table:
+                got = [(c, x - y) for c, x, y in zip(cols, table[a], table[b], strict=False)
+                       if a != b and isinstance(x, (int, float)) and isinstance(y, (int, float))]
+                out |= {f"{a} over {b}, {c}": round(d, 4) for c, d in got}
+                if len(got) > 1:
+                    out[f"{a} over {b}, on average"] = round(sum(d for _, d in got) / len(got), 4)
+    return out
+
+
+_POINTS = re.compile(r"(\d+(?:\.\d+)?)(?:\\?%)?(?: (?:and|to|or) (\d+(?:\.\d+)?)(?:\\?%)?)?"
+                     r"[\s~-]+(?:percentage[\s-]points?|points?|pp)\b")
+
+
+_BY = re.compile(r"\bby \+?(\d+\.\d+)(?![\d.]*(?:\\?%|x\b|[\s~]*(?:\\times|\u00d7|times|and|to|or|percentage|points?|pp)))")
+
+
+def wrong_caption_gaps(caption: str, spec: dict) -> list[str]:
+    """Phrases such as "by 4 percentage points" when no two values in the chart are that far apart."""
+    gaps, own = chart_gaps(spec), str(spec.get("highlight") or "")
+    mine = {k: v for k, v in gaps.items() if own and (k.startswith(f"{own} over ") or f" over {own}, " in k)}
+    real = {abs(v) for v in (mine or gaps).values()}  # with a method of our own, only its gaps count
+    text = re.sub(r"[${}]", "", caption or "")
+    return [m.group(0) for m in [*_POINTS.finditer(text), *_BY.finditer(text)]
+            if any(n and not any(abs(g - float(n)) <= 0.5 * 10 ** -len(n.partition(".")[2]) + 1e-9 for g in real)
+                   for n in m.groups())]
+
+
+def without_wrong_gaps(caption: str, spec: dict) -> str:
+    """The caption without the sentences that give such a gap."""
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z$])", caption or "")
+    return " ".join(p for p in parts if not wrong_caption_gaps(p, spec))

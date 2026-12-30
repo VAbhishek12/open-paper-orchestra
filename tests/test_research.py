@@ -162,3 +162,51 @@ def test_times_font_has_its_encoding():
         tex = (f.folder / "template.tex").read_text(encoding="utf-8")
         if re.search(r"\\(?:usepackage|RequirePackage)(?:\[.*\])?\{[^}]*\btimes\b", tex + style):
             assert "[T1]{fontenc}" in tex, f.folder.name
+
+
+def test_a_caption_may_only_give_gaps_that_are_in_its_chart():
+    """A real caption gave the lead from another model's table: 4 points, while its own chart shows 78.9 and 76.2."""
+    chart = {"categories": ["LoRA", "DoRA", "RouteLoRA"], "series": {"Average accuracy": [76.2, 77.5, 78.9]}}
+    cap = r"Accuracy on Mistral-7B. RouteLoRA is best at 78.9\%, ahead of LoRA by 4 percentage points and DoRA by 1.4 points."
+    assert facts.wrong_caption_gaps(cap, chart) == ["4 percentage points"]
+    assert facts.without_wrong_gaps(cap, chart) == "Accuracy on Mistral-7B."
+    assert not facts.wrong_caption_gaps(r"It leads by 2.7 and 1.4 percentage points, about 3 points over LoRA.", chart)
+    many = {"categories": ["A", "B"], "series": {"Ours": [80, 90], "LoRA": [79, 86]}}
+    assert not facts.wrong_caption_gaps("Ours leads by 2.5 points on average and by 4 points on B.", many)
+    assert facts.wrong_caption_gaps("Ours leads by 3 points on A.", {**many, "categories": ["A", "B"]}) == []  # 2.5 rounds to 3
+
+
+def test_a_wrong_caption_is_written_again_and_then_cut():
+    from types import SimpleNamespace
+
+    from orchestra.agents import PlottingAgent
+    said, logs = [], []
+
+    def chat(prompt, **_):
+        said.append(prompt)
+        return "Accuracy on Mistral. It leads LoRA by 4 points."
+    ctx = SimpleNamespace(llms={"writer": SimpleNamespace(chat=chat)}, state={}, log=logs.append)
+    data = {"categories": ["LoRA", "Ours"], "series": {"Acc": [76.2, 78.9]}, "highlight": "Ours"}
+    assert PlottingAgent()._caption(ctx, {"id": "x", "description": "Accuracy"}, data) == "Accuracy on Mistral."
+    assert len(said) == 2 and "Ours over LoRA, Acc: +2.7" in said[0] and "4 points" in logs[0]
+
+
+def test_results_written_in_a_sentence_have_gaps_too():
+    """The second model's results stood in one line, not in a table. The check then called the right gap (+1.4) wrong."""
+    log = "## Main\n| Method | Avg |\n|---|---|\n| LoRA | 71.6 |\n| DoRA | 74.3 |\n| Ours | 75.6 |\n" \
+        "## Mistral-7B average accuracy\n- LoRA 76.2, DoRA 77.5, Ours 78.9.\n- Without the loss: 73.9 (2 of 8 get 81%).\n"
+    g = facts.gains(log, "")
+    assert g["DoRA"] == {"Avg": 1.3, "Mistral-7B average accuracy": 1.4}
+    assert facts.wrong_gains(r"On Mistral-7B it is +1.4 over DoRA.", g) == []
+    right = (r"Ours averages 78.9\%, versus 77.5\% for DoRA and 76.2\% for LoRA, a gain of 1.4 points over DoRA and "
+             "2.7 points over LoRA.")
+    assert facts.wrong_gains(right, g) == []
+    wrong = facts.wrong_gains(right.replace("1.4", "1.3"), g)
+    assert len(wrong) == 1 and "DoRA has 77.5" in wrong[0]
+    assert "Mistral-7B average accuracy +1.4" in facts.gains_block(log, "")
+    chart = {"categories": ["LoRA", "DoRA", "Ours"], "series": {"Acc": [76.2, 77.5, 78.9]}, "highlight": "Ours"}
+    assert facts.wrong_caption_gaps("It beats LoRA by +2.7 and DoRA by +1.3.", chart) == ["by +1.3"]
+    assert facts.wrong_caption_gaps("It beats DoRA by 1.4 points and is faster by 2.0x.", chart) == []
+    two = {"DoRA": {"BoolQ": 1.1, "GSM8K": 3.4, "Avg": 1.3}}
+    assert facts.wrong_gains("Best on BoolQ and GSM8K, with an average lead of 1.3 points over DoRA.", two) == []
+    assert facts.wrong_gains("Best on BoolQ, and on GSM8K it is 1.3 points over DoRA.", two)

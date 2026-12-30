@@ -332,15 +332,29 @@ EXPERIMENTAL LOG:
             rule = ("It is a diagram: say in order what happens to the data and which parts are new. At most 60 words, full "
                     "sentences, no results and no numbers of accuracy, because the picture does not show them. ")
         else:
+            own, gaps = str(data.get("highlight") or ctx.state.get("method_name") or ""), facts.chart_gaps(data)
+            mine = [f"{k}: {v:+.3g}" for k, v in gaps.items() if own and k.startswith(own + " over ")]
             rule = ("State the main takeaway, and only what is true for every item shown (say 'most' if one fails). "
-                    + facts.gains_block(ctx.exp_log, ctx.idea, ctx.state.get("method_name", "")))
-        cap = ctx.llms["writer"].chat(
+                    + ("If you give a gap, copy it from this list, never subtract yourself, and write 'percentage points' when the values are percent: " + "; ".join(mine[:40]) + ". "
+                       if mine else "Do not calculate gaps between values. "))
+        ask = (
             f"Write a concise, informative LaTeX figure caption (1-3 sentences, no \\caption command, no label). Start with what "
             f"it shows, and do not name the kind of picture (no 'bar chart', no 'the figure presents'). It is for a "
             f"figure described as: {spec.get('description')}. Data shown: {json.dumps(data)[:1500]}. "
             f"{rule}"
-            "Escape % as \\%. Output only the caption text.", temperature=0.4, max_tokens=2000, think=False)
-        return cap.strip().strip('"')
+            "Escape % as \\%. Output only the caption text.")
+
+        def write(extra=""):
+            return ctx.llms["writer"].chat(ask + extra, temperature=0.4, max_tokens=2000, think=False).strip().strip('"')
+        cap = write()
+        if spec.get("kind") == "diagram":
+            return cap
+        if bad := facts.wrong_caption_gaps(cap, data):
+            ctx.log(f"   [plot] caption of {spec.get('id')}: not in the chart: {'; '.join(bad)}; asking again")
+            cap = write(f"\nA first try said {'; '.join(bad)}. No two values in this data are that far apart. Leave such gaps out.")
+        if facts.wrong_caption_gaps(cap, data):
+            cap = facts.without_wrong_gaps(cap, data) or f"{str(spec.get('description') or 'Results').strip().rstrip('.')}."
+        return cap
 
 
 # ======================================================================== 3
