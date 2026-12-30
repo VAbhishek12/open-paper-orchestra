@@ -18,3 +18,6 @@ Always download the newest version from the conference before you submit.
 | `acm` | ACM conference | ctan.org/pkg/acmart |
 | `elsevier` | Elsevier journal | ctan.org/pkg/elsarticle |
 | `plain` | Plain article | built in |
+
+One change was made: in `icvgip/acmart.cls` the package hyperxmp is loaded after hyperref, as newer versions of the file do.
+Without it the format does not build with a new LaTeX.

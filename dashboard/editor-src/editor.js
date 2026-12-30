@@ -55,7 +55,7 @@ const COMMANDS = ["section{}", "subsection{}", "paragraph{}", "textbf{}", "emph{
   "begin{equation}\n\n\\end{equation}", "begin{itemize}\n  \\item \n\\end{itemize}", "begin{figure}[t]\n\\centering\n\\includegraphics[width=\\linewidth]{figures/}\n\\caption{}\n\\label{fig:}\n\\end{figure}",
   "begin{table}[t]\n\\centering\n\\caption{}\n\\label{tab:}\n\\begin{tabular}{lcc}\n\\toprule\n\\midrule\n\\bottomrule\n\\end{tabular}\n\\end{table}"];
 
-export function open({ url, name, color, code, onEvent }) {
+export function open({ url, name, color, person, onEvent }) {
   const doc = new Y.Doc(), awareness = new awarenessProtocol.Awareness(doc);
   awareness.setLocalStateField("user", { name, color, colorLight: color + "33" });
   let ws, tries = 0, closed = false, epoch = "", view = null, file = "", undo = {}, timer, spotTimer;
@@ -69,7 +69,7 @@ export function open({ url, name, color, code, onEvent }) {
 
   function connect() {
     ws = new WebSocket(url); ws.binaryType = "arraybuffer";
-    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", name, color, code, epoch, client: doc.clientID }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", name, color, person, epoch, client: doc.clientID }));
     ws.onmessage = ({ data }) => {
       if (typeof data === "string") {
         const ev = JSON.parse(data);
@@ -91,7 +91,7 @@ export function open({ url, name, color, code, onEvent }) {
     };
     ws.onclose = ev => {
       if (closed) return;
-      if (ev.code === 4401 || ev.code === 4404) return onEvent({ type: ev.code === 4401 ? "code" : "missing" });
+      if (ev.code === 4403 || ev.code === 4404) return onEvent({ type: ev.code === 4403 ? "removed" : "missing" });
       onEvent({ type: "offline" });
       timer = setTimeout(connect, Math.min(1000 * 2 ** tries++, 15000));
     };

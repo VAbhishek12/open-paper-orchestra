@@ -27,7 +27,7 @@ let activeStream = null, activeTimer = null, turn = 0;
 
 const API = (window.API_BASE || "").replace(/\/+$/, "");
 async function api(path, opts = {}) {
-  const r = await fetch(API + path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const r = await fetch(API + path, { ...opts, headers: { "Content-Type": "application/json", ...(path.startsWith("/api/projects") ? { "X-Person": myKey() } : {}), ...opts.headers } });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.detail ? (typeof body.detail === "string" ? body.detail : body.detail.map?.(d => `${(d.loc || []).slice(-1)}: ${d.msg}`).join("\n") || JSON.stringify(body.detail)) : r.statusText);
   return body;

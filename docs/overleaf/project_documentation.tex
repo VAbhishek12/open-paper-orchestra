@@ -413,9 +413,13 @@ any MCP client can use them: \code{search\_literature}, \code{verify\_citation},
 \subsection{The shared LaTeX editor}\label{sec:editor}
 A finished paper opens in an editor that works like Overleaf. The text is on the left and the PDF on the right.
 \begin{itemize}
-\item \textbf{Any number of people.} Everybody with the link can type at the same time and sees the others' cursors. The
+\item \textbf{Any number of people.} Everybody who may edit can type at the same time and sees the others' cursors. The
 text is kept in a shared data type (Yjs in the browser, pycrdt on the server) that merges typing without conflicts. Undo
 only takes back your own words.
+\item \textbf{The owner decides.} Whoever puts a paper into the editor owns it. Other people come in with the invite link and
+can read. The owner decides for each person whether they may edit and whether they may invite others, and can remove
+somebody. There are no accounts: every browser has its own random key, and the server keeps only a hash of it. The server
+checks the rights for every request and every typed change (\code{server/access.py}).
 \item \textbf{Text and PDF are linked.} Click a word in the PDF and the same word is marked in the text. Click a word in the
 text and it is marked in the PDF. LaTeX has its own link, but it only knows lines, and one line is often a whole paragraph.
 So \code{sync.py} compares the words of both sides. We tried 1,800 random words from three papers: 91\% of the clicks in the
@@ -430,7 +434,7 @@ rejects each one. An accepted edit can be undone.
 \item \textbf{Overleaf zip.} The download has all files at the top level and opens in Overleaf with New Project, then
 Existing project (.zip).
 \end{itemize}
-On a public server, \code{EDIT\_CODE} sets a code that people must enter before they can change anything.
+On a public server, \code{EDIT\_CODE} sets a code that a person must enter before they can put a paper into the editor.
 
 % =====================================================================
 \section{Metrics and Evaluation}
@@ -557,7 +561,7 @@ dashboard are used for one job and wiped.
 \item \textbf{No model-written code runs.} Models fill in forms, and our own code draws and builds.
 \item \textbf{LaTeX:} running outside programs is switched off, and in the Docker image LaTeX cannot read files outside
 the paper's folder.
-\item \textbf{Editing:} \code{EDIT\_CODE} protects changes and agent use on a public server.
+\item \textbf{Editing:} the owner of a paper gives the right to edit. On a public server, \code{EDIT\_CODE} also limits who can put papers into the editor.
 \item \textbf{Cost:} one job at a time by default. On OpenRouter, where free and paid models share one key, the code
 refuses any name that does not end in \code{:free}.
 \item \textbf{Honest use:} the system writes drafts. Authors must check every claim, number and citation, and

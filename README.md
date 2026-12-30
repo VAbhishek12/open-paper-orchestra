@@ -67,6 +67,7 @@ With Docker, LaTeX is already inside: `docker compose up --build`.
 | **Real references** | Searches arXiv, Semantic Scholar, OpenAlex and Crossref, and reads the closest papers in full |
 | **Figures** | Diagrams with draw.io (or matplotlib when draw.io is not installed), charts with matplotlib |
 | **LaTeX editor** | Many people type at once. Click a word in the PDF to find it in the text. Older versions are kept |
+| **Sharing** | People come in with your invite link and can read. You decide for each person: may they edit, and may they invite others |
 | **Editing agent** | Checks the paper and suggests changes. A person accepts or rejects each one |
 | **Overleaf** | Download a zip that Overleaf opens directly |
 | **Backup models** | Each agent has a list of models. When one is busy, the next one takes over |
@@ -86,7 +87,8 @@ For your own paper, make a folder with `idea.md` and `experimental_log.md`, like
 2. Open the address Render gives you. The dashboard and the editor are both there.
 
 Render's free plan sleeps after 15 minutes without visitors and forgets its files on a restart, so download the papers you
-want to keep. Render also makes an `EDIT_CODE`. People need it to change papers, so give it only to people you trust.
+want to keep. Render also makes an `EDIT_CODE` (see **Environment** there). You need it once, to put your first
+paper into the editor. People you invite do not need it.
 
 ## Built with
 

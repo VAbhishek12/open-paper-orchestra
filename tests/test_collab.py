@@ -15,12 +15,15 @@ from server import projects as pj
 pycrdt = pytest.importorskip("pycrdt")
 
 
+OWNER, GUEST, STRANGER = "a" * 64, "b" * 64, "c" * 64  # the personal keys of three browsers
+
+
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setitem(collab._runs, "root", tmp_path / "_projects")
     (tmp_path / "_projects").mkdir()
     collab._rooms.clear()
-    with TestClient(srv.app) as c:
+    with TestClient(srv.app, headers={"X-Person": OWNER}) as c:
         yield c
     collab._rooms.clear()
 
@@ -33,9 +36,10 @@ def paper(client):
 class Person:
     """A browser tab: its own copy of the document, synced over the live connection."""
 
-    def __init__(self, ws, name):
+    def __init__(self, ws, name, key=OWNER):
         self.ws, self.doc, self.name, self.events = ws, pycrdt.Doc(), name, []
-        ws.send_text(json.dumps({"type": "hello", "name": name, "color": "#112233", "client": self.doc.client_id}))
+        ws.send_text(json.dumps({"type": "hello", "name": name, "color": "#112233", "client": self.doc.client_id,
+                                 "person": key}))
         self.until("welcome")
         ws.send_bytes(bytes(pycrdt.create_sync_message(self.doc)))
         while not self.text():
@@ -94,7 +98,7 @@ def test_any_number_of_people(client, paper):
 
 def test_old_tab_after_a_restart_is_told_to_reload(client, paper):
     with client.websocket_connect(f"/api/projects/{paper}/live") as ws:
-        ws.send_text(json.dumps({"name": "Old", "epoch": "something-old"}))
+        ws.send_text(json.dumps({"name": "Old", "person": OWNER, "epoch": "something-old"}))
         assert json.loads(ws.receive_text())["type"] == "reload"
 
 
@@ -252,9 +256,10 @@ def test_paste_a_reference_from_google_scholar(client, paper):
 
 def test_editing_code(client, paper, monkeypatch):
     monkeypatch.setenv("EDIT_CODE", "open-sesame")
-    url = f"/api/projects/{paper}/versions"
-    assert client.post(url, json={}).status_code == 401
-    assert client.post(url, json={}, headers={"X-Edit-Code": "open-sesame"}).status_code == 200
+    new = {"title": "Mine", "format": "plain"}
+    assert client.post("/api/projects", json=new).status_code == 401
+    assert client.post("/api/projects", json=new, headers={"X-Edit-Code": "open-sesame"}).status_code == 200
+    assert client.post(f"/api/projects/{paper}/versions", json={}).status_code == 200  # who may edit a paper needs no code
 
 
 def test_errors_have_line_numbers():

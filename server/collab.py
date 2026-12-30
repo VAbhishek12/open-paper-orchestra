@@ -2,7 +2,8 @@
 
 Typing is synced with Yjs, the same method most shared editors use: every change merges with the others, whatever the
 order it arrives in. The server keeps one document per project in memory, saves it to disk about once a second, and has no
-limit on the number of people. All document changes happen on the event loop, never in worker threads.
+limit on the number of people. All document changes happen on the event loop, never in worker threads. Who may read, edit
+and share a paper is decided in access.py.
 """
 from __future__ import annotations
 
@@ -21,15 +22,15 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from orchestra import coauthor, drawio, formats
 from orchestra import literature as lit
 from orchestra.llm import LLM
+from server import access, sync
 from server import projects as pj
-from server import sync
 
 ROOT = Path(__file__).resolve().parent.parent
 if (ROOT / "tools" / "pylib").exists():
@@ -62,7 +63,7 @@ def replace_text(text: Text, new: str) -> None:
 
 class Room:
     def __init__(self, project: pj.Project):
-        self.p, self.doc = project, Doc()
+        self.p, self.doc, self.access = project, Doc(), access.of(project.dir)
         self.people: dict[WebSocket, dict] = {}
         self.dirty, self.saver, self.busy = False, None, ""
         self.sender: WebSocket | None = None
@@ -124,7 +125,16 @@ class Room:
                 who["out"].put_nowait(json.dumps(event, ensure_ascii=False))
 
     def tell_people(self) -> None:
-        self.tell({"type": "people", "people": [{k: w[k] for k in ("id", "name", "color")} for w in self.people.values()]})
+        shown = ("id", "name", "color", "person")
+        self.tell({"type": "people", "people": [{k: w[k] for k in shown} for w in self.people.values()]})
+
+    def tell_access(self) -> None:
+        """Somebody came in or got other rights. People who were removed lose their connection."""
+        for who in self.people.values():
+            if not self.access.can(who["person"], "read"):
+                who["out"].put_nowait(json.dumps({"type": "removed"}))
+                who["out"].put_nowait(None)
+        self.tell({"type": "access"})
 
     def tell_files(self) -> None:
         self.tell({"type": "files", "files": self.p.files()})
@@ -172,13 +182,46 @@ def _code_ok(code: str | None) -> bool:
     return not os.environ.get("EDIT_CODE") or code == os.environ["EDIT_CODE"]
 
 
-def may_edit(x_edit_code: str | None = Header(None)) -> None:
-    """Set EDIT_CODE on a public server: then only people who know it can change papers or use the agent."""
+def may_create(x_edit_code: str | None = Header(None)) -> None:
+    """Set EDIT_CODE on a public server: then only people who know it can put papers into the editor."""
     if not _code_ok(x_edit_code):
         raise HTTPException(401, "This server asks for an editing code")
 
 
-EDIT = [Depends(may_edit)]
+def may_read(pid: str, x_person: str | None = Header(None), k: str | None = Query(None)) -> str:
+    """The id of a person who may open this paper. `k` is a ticket for pictures and downloads."""
+    a = access.of(_project(pid).dir)
+    who = a.find(x_person) or a.from_ticket(k)
+    if not a.can(who, "read"):
+        raise HTTPException(403, "You need an invite link from the owner to open this paper")
+    return who
+
+
+def _needs(what: str, message: str):
+    def check(pid: str, x_person: str | None = Header(None)) -> str:
+        a = access.of(_project(pid).dir)
+        who = a.find(x_person)
+        if not (a.can(who, what) if what in ("read", *access.RIGHTS) else who and who == a.owner):
+            raise HTTPException(403, message)
+        return who
+    return check
+
+
+def _key(x_person: str | None = Header(None)) -> str:
+    if not access.good_key(x_person):
+        raise HTTPException(400, "Send your own random key in the header X-Person: 32 to 64 signs from 0-9 and a-f")
+    return x_person
+
+
+CREATE, READ = [Depends(may_create)], [Depends(may_read)]
+EDIT = [Depends(_needs("edit", "You can read this paper. The owner can give you the right to edit it."))]
+OWNER = [Depends(_needs("own", "Only the owner of this paper can do this"))]
+
+
+def _at_this_computer(request: Request) -> bool:
+    """True for a browser on the same computer as the server, and never for a visitor who came through a proxy."""
+    return (request.url.hostname in ("localhost", "127.0.0.1") and "x-forwarded-for" not in request.headers
+            and bool(request.client) and request.client.host in ("127.0.0.1", "::1"))
 
 
 async def _body(request: Request, limit: int) -> bytes:
@@ -195,6 +238,8 @@ class NewProject(BaseModel):
     run: str | None = None
     format: str | None = None
     title: str = Field("Untitled paper", max_length=300)
+    name: str = Field("", max_length=40)
+    color: str = Field("", max_length=7)
 
 
 def _new_id() -> str:
@@ -214,25 +259,40 @@ def all_formats():
 
 
 @router.get("/projects")
-def list_projects():
-    out = [_card(pj.Project(_runs["root"], d.name)) for d in _runs["root"].iterdir() if (d / "files" / "main.tex").exists()]
+def list_projects(request: Request, x_person: str | None = Header(None)):
+    """The papers this person may open. Papers without an owner are shown only on the server's own computer."""
+    here, out = _at_this_computer(request), []
+    for d in _runs["root"].iterdir():
+        if (d / "files" / "main.tex").exists():
+            a = access.of(d)
+            who = a.find(x_person)
+            if who or (not a.owner and here):
+                out.append({**_card(pj.Project(_runs["root"], d.name)), "owner": who == a.owner or not a.owner,
+                            "edit": a.can(who, "edit") or not a.owner})
     return sorted(out, key=lambda c: -c["changed"])
 
 
-@router.post("/projects", dependencies=EDIT)
-def create_project(req: NewProject):
-    """From a finished run (one editable copy per run), or an empty paper in a chosen format."""
+@router.post("/projects", dependencies=CREATE)
+async def create_project(req: NewProject, request: Request, key: str = Depends(_key)):
+    """From a finished run (one editable copy per run and owner), or an empty paper in a chosen format."""
     if req.run:
         run = _runs["run_dir"](req.run)
         if not (run / "paper_final.tex").exists():
             raise HTTPException(409, "This paper is not finished yet")
         p = pj.Project(_runs["root"], "paper-" + re.sub(r"[^A-Za-z0-9_-]", "-", req.run)[:60])
+        if (p.files_dir / "main.tex").exists():
+            a = access.of(p.dir)
+            if a.find(key):
+                return _card(p)
+            if a.owner or not _at_this_computer(request):  # this copy belongs to somebody else
+                p = pj.Project(_runs["root"], f"{p.id}-{uuid.uuid4().hex[:8]}")
         if not (p.files_dir / "main.tex").exists():
             info = pj.from_run(run, p.files_dir)
             p.save_meta(**info, run=req.run, created=time.strftime("%Y-%m-%d %H:%M"))
             if (run / "paper_final.pdf").exists():
                 shutil.copy(run / "paper_final.pdf", p.pdf())
             p.snapshot("As written by the agents", AGENT)
+        access.of(p.dir).own(key, req.name, req.color)
         return _card(p)
     fmt = formats.get(req.format)
     p = pj.Project(_runs["root"], _new_id())
@@ -246,11 +306,12 @@ def create_project(req: NewProject):
     (p.files_dir / "references.bib").write_text("", encoding="utf-8")
     p.save_meta(title=title, format=fmt.id, created=time.strftime("%Y-%m-%d %H:%M"))
     p.snapshot("New paper", "You")
+    access.of(p.dir).own(key, req.name, req.color)
     return _card(p)
 
 
-@router.post("/projects/import", dependencies=EDIT)
-async def import_project(request: Request):
+@router.post("/projects/import", dependencies=CREATE)
+async def import_project(request: Request, key: str = Depends(_key)):
     """Open a .zip, for example one downloaded from Overleaf."""
     data = await _body(request, pj.MAX_PROJECT)
     p = pj.Project(_runs["root"], _new_id())
@@ -261,11 +322,12 @@ async def import_project(request: Request):
         raise
     p.save_meta(**info, created=time.strftime("%Y-%m-%d %H:%M"))
     p.snapshot("Opened from a zip", "You")
+    access.of(p.dir).own(key, "")
     return _card(p)
 
 
 @router.get("/projects/{pid}")
-async def get_project(pid: str):
+async def get_project(pid: str, who: str = Depends(may_read)):
     room = await _room(pid)
     p = room.p
     pages = 0
@@ -274,11 +336,92 @@ async def get_project(pid: str):
         with pymupdf.open(p.pdf()) as doc:
             pages = doc.page_count
     return {**_card(p), "files": p.files(), "build": p.meta.get("build"), "pages": pages, "suggestions": room.suggestions,
-            "busy": room.busy, "agent_chat": p.meta.get("chat") or [], "needs_code": bool(os.environ.get("EDIT_CODE"))}
+            "busy": room.busy, "agent_chat": p.meta.get("chat") or [], "me": room.access.card(who),
+            "ticket": room.access.ticket(who)}
+
+
+# ===================================================================== people
+class Enter(BaseModel):
+    link: str = Field("", max_length=100)
+    name: str = Field("", max_length=40)
+    color: str = Field("", max_length=7)
+    take_over: bool = False
+
+
+@router.post("/projects/{pid}/enter")
+async def enter(pid: str, body: Enter, request: Request, key: str = Depends(_key)):
+    """Come into a paper. With the invite link a new person can read; the owner decides about the rest."""
+    p = _project(pid)
+    a, here = access.of(p.dir), _at_this_computer(request)
+    who, new = a.find(key), False
+    if here and (body.take_over or not a.owner):  # papers from before there were owners, or a browser that lost its key
+        who, new = a.own(key, body.name, body.color), True
+    elif not who and a.link_ok(body.link):
+        who, new = a.add(key, body.name, body.color), True
+    if not who:
+        return {"me": None, "can_take_over": here}
+    if new and pid in _rooms:
+        _rooms[pid].tell({"type": "joined", "name": a.people[who]["name"], "person": who})
+        _rooms[pid].tell_access()
+    return {"me": a.card(who), "can_take_over": here}
+
+
+@router.get("/projects/{pid}/people")
+async def people(pid: str, who: str = Depends(may_read)):
+    room = await _room(pid)
+    a, here = room.access, {w["person"] for w in room.people.values()}
+    listed = sorted((a.card(i) for i in a.people), key=lambda c: (not c["owner"], c["name"].lower()))
+    return {"me": a.card(who), "people": [{**c, "here": c["id"] in here} for c in listed],
+            "link": a.link if a.can(who, "share") else None}
+
+
+class Rights(BaseModel):
+    edit: bool | None = None
+    share: bool | None = None
+
+
+@router.post("/projects/{pid}/people/{person}", dependencies=OWNER)
+async def set_rights(pid: str, person: str, body: Rights):
+    room = await _room(pid)
+    if person not in room.access.people or person == room.access.owner:
+        raise HTTPException(404, "This person is not in the paper, or is the owner")
+    room.access.allow(person, **body.model_dump(exclude_none=True))
+    room.tell_access()
+    return room.access.card(person)
+
+
+@router.delete("/projects/{pid}/people/{person}", dependencies=OWNER)
+async def remove_person(pid: str, person: str):
+    room = await _room(pid)
+    if person not in room.access.people or person == room.access.owner:
+        raise HTTPException(404, "This person is not in the paper, or is the owner")
+    room.access.remove(person)
+    room.tell_access()
+    return {"ok": True, "link": room.access.link}
+
+
+@router.post("/projects/{pid}/link", dependencies=OWNER)
+async def new_link(pid: str):
+    """A new invite link. The old one stops working; people who are in already stay."""
+    room = await _room(pid)
+    room.access.new_link()
+    room.tell_access()
+    return {"link": room.access.link}
+
+
+@router.post("/projects/{pid}/ask-to-edit")
+async def ask_to_edit(pid: str, who: str = Depends(may_read)):
+    room = await _room(pid)
+    if not room.access.can(who, "edit"):
+        room.access.people[who]["asks"] = True
+        room.access.save()
+        room.tell({"type": "asks", "name": room.access.people[who]["name"], "person": who})
+        room.tell_access()
+    return {"ok": True}
 
 
 # ====================================================================== files
-@router.get("/projects/{pid}/files/{path:path}")
+@router.get("/projects/{pid}/files/{path:path}", dependencies=READ)
 async def read_file(pid: str, path: str):
     p = _project(pid)
     f = p.path(path)
@@ -334,7 +477,7 @@ async def delete_file(pid: str, path: str):
     return {"ok": True, "files": room.p.files()}
 
 
-@router.get("/projects/{pid}/overleaf.zip")
+@router.get("/projects/{pid}/overleaf.zip", dependencies=READ)
 async def project_zip(pid: str):
     room = await _room(pid)
     room.save()
@@ -373,7 +516,7 @@ async def build(pid: str, who: Who):
     return res
 
 
-@router.get("/projects/{pid}/paper.pdf")
+@router.get("/projects/{pid}/paper.pdf", dependencies=READ)
 def pdf(pid: str):
     f = _project(pid).pdf()
     if not f.is_file():
@@ -391,7 +534,7 @@ def page_png(path: str, mtime: float, page: int, dpi: int = 120) -> bytes:
         return doc[page - 1].get_pixmap(dpi=dpi).tobytes("png")
 
 
-@router.get("/projects/{pid}/pages/{page}.png")
+@router.get("/projects/{pid}/pages/{page}.png", dependencies=READ)
 def project_page(pid: str, page: int):
     f = _project(pid).pdf()
     if not f.is_file():
@@ -421,7 +564,7 @@ async def _both_ways(pid: str) -> sync.Map:
     return await asyncio.to_thread(_map, str(f), f.stat().st_mtime, tuple(sorted(room.texts().items())))
 
 
-@router.post("/projects/{pid}/locate")
+@router.post("/projects/{pid}/locate", dependencies=READ)
 async def locate(pid: str, spot: Spot):
     """The word in the text behind a place in the PDF."""
     return (await _both_ways(pid)).to_text(spot.page, spot.x, spot.y) or {"line": None}
@@ -433,7 +576,7 @@ class Cursor(BaseModel):
     column: int = Field(0, ge=0)
 
 
-@router.post("/projects/{pid}/show")
+@router.post("/projects/{pid}/show", dependencies=READ)
 async def show_in_pdf(pid: str, at: Cursor):
     """The place in the PDF that belongs to a word in the text."""
     return (await _both_ways(pid)).to_pdf(at.file, at.line, at.column) or {"page": None}
@@ -443,7 +586,7 @@ async def show_in_pdf(pid: str, at: Cursor):
 def share(request: Request):
     """What another person needs to open a paper. The address in this network is told only to this computer itself."""
     out = {"needs_code": bool(os.environ.get("EDIT_CODE")), "network": None}
-    if request.url.hostname in ("localhost", "127.0.0.1") and request.client and request.client.host in ("127.0.0.1", "::1"):
+    if _at_this_computer(request):
         port = request.url.port or 80
         with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("192.0.2.1", 9))  # sends nothing; only asks which address this computer would use
@@ -454,7 +597,7 @@ def share(request: Request):
 
 
 # ================================================================== versions
-@router.get("/projects/{pid}/versions")
+@router.get("/projects/{pid}/versions", dependencies=READ)
 async def versions(pid: str):
     return (await _room(pid)).p.versions()
 
@@ -472,7 +615,7 @@ async def save_version(pid: str, body: Label):
     return {"saved": bool(v), "version": v}
 
 
-@router.get("/projects/{pid}/versions/{vid}/diff")
+@router.get("/projects/{pid}/versions/{vid}/diff", dependencies=READ)
 async def version_diff(pid: str, vid: str):
     room = await _room(pid)
     return {"diff": pj.diff(room.p.version(vid)["files"], room.texts())}
@@ -713,16 +856,19 @@ async def live(ws: WebSocket, pid: str):
     except (HTTPException, ValueError, KeyError, asyncio.TimeoutError, WebSocketDisconnect):
         await ws.close(4404)
         return
-    if not _code_ok(hello.get("code")):
-        await ws.close(4401)
+    person = room.access.find(str(hello.get("person") or ""))
+    if not room.access.can(person, "read"):
+        await ws.send_text(json.dumps({"type": "removed"}))
+        await ws.close(4403)
         return
     if hello.get("epoch") and hello["epoch"] != room.epoch:
         await ws.send_text(json.dumps({"type": "reload"}))
         await ws.close()
         return
-    color = str(hello.get("color") or "")
-    me = {"id": int(hello.get("client") or 0), "name": str(hello.get("name") or "Someone")[:40], "out": asyncio.Queue(),
-          "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "#166534", "cursor": None}
+    room.access.rename(person, str(hello.get("name") or ""), str(hello.get("color") or ""))
+    card = room.access.card(person)
+    me = {"id": int(hello.get("client") or 0), "name": card["name"], "color": card["color"], "person": person,
+          "out": asyncio.Queue(), "cursor": None}
     others = [w["cursor"] for w in room.people.values() if w["cursor"]]
     room.people[ws] = me
     me["out"].put_nowait(json.dumps({"type": "welcome", "epoch": room.epoch}))
@@ -734,6 +880,9 @@ async def live(ws: WebSocket, pid: str):
     async def send():
         while True:
             m = await me["out"].get()
+            if m is None:
+                await ws.close(4403)
+                return
             await (ws.send_bytes(m) if isinstance(m, bytes) else ws.send_text(m))
     sender = asyncio.create_task(send())
     try:
@@ -742,9 +891,11 @@ async def live(ws: WebSocket, pid: str):
             if m["type"] == "websocket.disconnect":
                 break
             data = m.get("bytes")
-            if not data or len(data) > 5_000_000:
+            if not data or len(data) > 5_000_000 or not room.access.can(person, "read"):
                 continue
             if data[0] == SYNC:
+                if data[1:2] != b"\0" and not room.access.can(person, "edit"):
+                    continue  # a reader may ask for the text (0), but not send changes (1 and 2)
                 room.sender = ws
                 try:
                     reply = handle_sync_message(data[1:], room.doc)

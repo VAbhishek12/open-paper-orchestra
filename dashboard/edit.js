@@ -1,8 +1,15 @@
 /* The shared LaTeX editor page: files, text, PDF, agent, references and versions. Uses the helpers in app.js. */
 let openPaper = null;  // the live connection of the paper on screen
 const closePaper = () => { openPaper?.close(); openPaper = null; document.body.classList.remove("wide"); };
+/* This browser's personal key. It shows the server who you are in a shared paper; there are no accounts. */
+const myKey = () => {
+  let k = localStorage.getItem("myKey") || "";
+  if (!/^[0-9a-f]{64}$/.test(k)) localStorage.setItem("myKey", k = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join(""));
+  return k;
+};
+let ticket = "";  // lets pictures and downloads of the open paper through, because they cannot send the key
 const paperUrl = id => `${API}/api/projects/${encodeURIComponent(id)}`;
-const paperFile = (id, f) => `${paperUrl(id)}/files/${f.split("/").map(encodeURIComponent).join("/")}`;
+const paperFile = (id, f) => `${paperUrl(id)}/files/${f.split("/").map(encodeURIComponent).join("/")}?k=${ticket}`;
 const ago = t => { const s = Date.now() / 1000 - t; return s < 60 ? "just now" : s < 3600 ? `${plural(Math.round(s / 60), "minute")} ago` : s < 86400 ? `${plural(Math.round(s / 3600), "hour")} ago` : new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "short" }); };
 const PEOPLE = ["#166534", "#1d4b91", "#9a3412", "#7e22ce", "#0f766e", "#be123c", "#854d0e", "#4338ca"];
 const me = () => {
@@ -26,7 +33,8 @@ function toast(text, bad = false) {
   $("#toast")?.remove();
   const t = document.createElement("div");
   t.id = "toast"; t.className = bad ? "bad" : ""; t.setAttribute("role", bad ? "alert" : "status"); t.textContent = text;
-  document.body.append(t); setTimeout(() => t.remove(), bad ? 9000 : 4500);
+  document.body.append(t); t.popover = "manual"; t.showPopover?.();  // above an open window
+  setTimeout(() => t.remove(), bad ? 9000 : 4500);
 }
 /* changes to a paper; asks for the editing code when this server wants one */
 async function change(path, body, method = "POST", raw = false) {
@@ -40,11 +48,11 @@ async function change(path, body, method = "POST", raw = false) {
   }
 }
 async function askCode() {
-  const c = await askFor({ title: "Editing code", text: "The owner of this server gave it a code, so that not everybody can change papers. You can read without it.", label: "Code", type: "password", ok: "Continue" });
+  const c = await askFor({ title: "Editing code", text: "The owner of this server gave it a code. You need it once to put a paper into the editor here. People you invite do not need it.", label: "Code", type: "password", ok: "Continue" });
   if (c) localStorage.setItem("editCode", c);
   return c;
 }
-async function editRun(run) { const p = await change("/api/projects", { run }); location.hash = "#/edit/" + p.id; }
+async function editRun(run) { const p = await change("/api/projects", { run, ...me() }); location.hash = "#/edit/" + p.id; }
 const formatOptions = (list, chosen) => list.map(f => `<option value="${f.id}"${f.id === chosen ? " selected" : ""}>${esc(f.name)}</option>`).join("");
 const formatNote = f => f ? `${f.about}. ${f.rule ? f.rule[0].toUpperCase() + f.rule.slice(1) + "." : ""} ${f.note || ""}` : "";
 
@@ -55,9 +63,9 @@ async function viewEditList(_a, _s, current) {
   if (!current()) return;
   const free = runs.filter(r => r.pdf && !isLive(r) && !list.some(p => p.run === r.id));
   const name = id => formats.find(f => f.id === id)?.name || "Own style";
-  view().innerHTML = `${head("LaTeX editor", "Edit a paper together in the browser. Send the link to as many people as you like, and let the agent check the text.")}
+  view().innerHTML = `${head("LaTeX editor", "Edit a paper together in the browser. Invite as many people as you like, decide who may edit, and let the agent check the text.")}
   <div class="grid g21"><div class="grid">
-    ${card("Papers in the editor", "", list.length ? `<div class="flush scroll"><table class="stack"><thead><tr><th>Paper</th><th>Format</th><th>Here now</th><th>Last change</th></tr></thead><tbody>${list.map(p => `<tr class="click" data-href="#/edit/${p.id}"><td><a class="t-title" href="#/edit/${p.id}">${esc(p.title)}</a></td><td>${esc(name(p.format))}</td><td>${p.editors ? plural(p.editors, "person").replace("persons", "people") : "–"}</td><td style="white-space:nowrap">${ago(p.changed)}</td></tr>`).join("")}</tbody></table></div>`
+    ${card("Papers in the editor", "", list.length ? `<div class="flush scroll"><table class="stack"><thead><tr><th>Paper</th><th>Format</th><th>You</th><th>Here now</th><th>Last change</th></tr></thead><tbody>${list.map(p => `<tr class="click" data-href="#/edit/${p.id}"><td><a class="t-title" href="#/edit/${p.id}">${esc(p.title)}</a></td><td>${esc(name(p.format))}</td><td>${p.owner ? "Owner" : p.edit ? "Can edit" : "Can read"}</td><td>${p.editors ? plural(p.editors, "person").replace("persons", "people") : "–"}</td><td style="white-space:nowrap">${ago(p.changed)}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${tile("code")}<h2>No paper here yet</h2><p>Start an empty one, open a zip, or take a paper the agents wrote.</p></div>`)}
     ${free.length ? card("Written by the agents", "Open one to change it. The original stays as it is.", `<div class="pick-list">${free.map(r => `<div><span>${esc(r.title)}<small class="soft">${esc(r.sample ? r.sample_label : day(r.created))}</small></span><button data-run="${esc(r.id)}" type="button">Edit</button></div>`).join("")}</div>`) : ""}
   </div><div class="grid rail">
@@ -68,8 +76,8 @@ async function viewEditList(_a, _s, current) {
   const note = () => { $("#fn").textContent = formatNote(formats.find(f => f.id === $("#f").value)); };
   note(); $("#f").onchange = note;
   const go = async (btn, fn) => { btn.disabled = true; try { const p = await fn(); if (p) location.hash = "#/edit/" + p.id; } catch (e) { toast(e.message, true); } btn.disabled = false; };
-  $("#start").onsubmit = e => { e.preventDefault(); go($("#start button"), () => change("/api/projects", { title: $("#t").value.trim() || "Untitled paper", format: $("#f").value })); };
-  $$("[data-run]").forEach(b => b.onclick = () => go(b, () => change("/api/projects", { run: b.dataset.run })));
+  $("#start").onsubmit = e => { e.preventDefault(); go($("#start button"), () => change("/api/projects", { title: $("#t").value.trim() || "Untitled paper", format: $("#f").value, ...me() })); };
+  $$("[data-run]").forEach(b => b.onclick = () => go(b, () => change("/api/projects", { run: b.dataset.run, ...me() })));
   $("#zip").onclick = () => $("#zipf").click();
   $("#zipf").onchange = e => { const f = e.target.files[0]; if (f) go($("#zip"), () => change("/api/projects/import", f, "POST", true)); e.target.value = ""; };
 }
@@ -77,26 +85,42 @@ async function viewEditList(_a, _s, current) {
 /* ------------------------------------------------------------------ the editor */
 const loadScript = src => new Promise((ok, no) => { if (window.PaperEditor) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("The editor could not be loaded")); document.head.append(s); });
 
-async function viewEdit(pid, _s, current) {
+function noEntry(title, text, button) {
+  closePaper(); crumbs(["LaTeX editor", "#/edit"], [title]);
+  view().innerHTML = `<div class="empty">${tile("users")}<h2>${esc(title)}</h2><p>${esc(text)}</p>${button ? `<button type="button" id="takeOver">${esc(button)}</button>` : `<a class="btn" href="#/edit">Your papers</a>`}</div>`;
+}
+/* the third part of the address is the invite link: #/edit/<paper>/<invite> */
+async function viewEdit(pid, invite, current) {
   if (!pid) return viewEditList(null, null, current);
   loading("Opening the paper…");
   const base = "/api/projects/" + encodeURIComponent(pid);
-  const [p, formats] = await Promise.all([api(base), api("/api/formats"), loadScript("static/editor.js?v=22")]);
-  if (!current()) return;
   if (!me().name) {
-    const n = await askFor({ title: "Your name", text: "Other people see it next to your cursor.", label: "Name", ok: "Open the editor" });
+    const n = await askFor({ title: "Your name", text: "Other people in the paper see it.", label: "Name", ok: "Open the paper" });
     if (!current()) return;
     localStorage.setItem("myName", n || "Guest");
   }
+  const enter = more => change(base + "/enter", { link: invite || "", ...me(), ...more });
+  const got = await enter();
+  if (!current()) return;
+  if (!got.me) {
+    noEntry("You need an invite", "Ask the owner of this paper for the invite link. If you had one, the owner may have made a new link since then.", got.can_take_over && "This is my computer: make me the owner");
+    if ($("#takeOver")) $("#takeOver").onclick = async () => { if (await askFor({ title: "Become the owner?", text: "You sit at the computer this server runs on, so you can take over the paper, for example after you changed your browser. The owner before you can still edit and share.", ok: "Become the owner" })) { await enter({ take_over: true }); route(); } };
+    return;
+  }
+  if (invite) history.replaceState(null, "", "#/edit/" + encodeURIComponent(pid));  // so nobody copies the invite out of the address bar by accident
+  const [p, formats] = await Promise.all([api(base), api("/api/formats"), loadScript("static/editor.js?v=23")]);
+  if (!current()) return;
+  ticket = p.ticket;
+  let mine = p.me, members = [], link = null;
   document.body.classList.add("wide");
   crumbs(["LaTeX editor", "#/edit"], [p.title]);
   let files = p.files, file = "main.tex", build = p.build, pages = p.pages, sugg = p.suggestions, chat = p.agent_chat, zoom = 100, building = p.busy === "build", asking = p.busy === "agent", ready = false, picked = "", stamp = Date.now(), format = p.format;
   const open = () => sugg.filter(s => s.status === "open");
   const wait = "aria-busy=true";
   view().innerHTML = `<div class="bench" id="bench" data-pane="text">
-    <div class="bench-bar"><span id="state" class="soft small" role="status">Connecting…</span><span id="people" class="people"></span><span class="grow"></span>
+    <div class="bench-bar"><span id="state" class="soft small" role="status">Connecting…</span><span id="people" class="people"></span><span id="reads" class="reads" hidden>You can read this paper<button type="button" id="askEdit">Ask to edit</button></span><span class="grow"></span>
       <select id="fmt" aria-label="Paper format">${format && formats.some(f => f.id === format) ? "" : `<option value="">Own style</option>`}${formatOptions(formats, format)}</select>
-      <button id="share" type="button">${icon("users")}Share</button><a class="btn" href="${paperUrl(pid)}/overleaf.zip" title="A zip that Overleaf opens directly">${icon("down")}Overleaf zip</a><button class="primary" id="build" type="button">Build PDF</button></div>
+      <button id="share" type="button">${icon("users")}Share<b id="asksN" class="dot" hidden></b></button><a class="btn" href="${paperUrl(pid)}/overleaf.zip?k=${ticket}" title="A zip that Overleaf opens directly">${icon("down")}Overleaf zip</a><button class="primary" id="build" type="button">Build PDF</button></div>
     <div class="bench-tabs" role="tablist" id="btabs">${[["files", "Files"], ["text", "Text"], ["pdf", "PDF"], ["agent", "Agent"], ["refs", "References"], ["versions", "Versions"]].map(([k, t]) => `<button type="button" role="tab" data-p="${k}">${t}${k === "agent" ? ' <b id="openN" hidden></b>' : ""}</button>`).join("")}</div>
     <section class="b-files" aria-label="Files"><div id="files"></div><div class="row"><button id="newFile" type="button">New file</button><button id="up" type="button">Upload</button></div><input type="file" id="upf" multiple hidden accept=".tex,.bib,.sty,.cls,.bst,.txt,.md,.drawio,.png,.jpg,.jpeg,.pdf"></section>
     <section class="b-text" aria-label="Text"><div class="b-head"><b id="fname"></b><span class="grow"></span><button class="quiet" id="toPdf" type="button" title="Show the place of the cursor in the PDF">Show in PDF</button><button class="quiet" id="undo" type="button">Undo</button><button class="quiet" id="redo" type="button">Redo</button><button class="quiet" id="find" type="button">Find</button></div><div id="cm"></div></section>
@@ -151,9 +175,9 @@ async function viewEdit(pid, _s, current) {
     box.innerHTML = "";
     if (info && !info.editable) {
       const url = paperFile(pid, f);
-      box.innerHTML = `<div class="b-pic">${/\.(png|jpe?g)$/i.test(f) ? `<img src="${url}?t=${Date.now()}" alt="${esc(f)}">` : /\.drawio$/i.test(f) ? "<p>This is a draw.io drawing. Download it, change it in the free draw.io app, and upload it again. The picture in the paper is then made new.</p>" : "<p>This file belongs to the style of the conference and is not edited here.</p>"}<p><a class="btn" href="${url}" download>${icon("down")}Download</a></p></div>`;
+      box.innerHTML = `<div class="b-pic">${/\.(png|jpe?g)$/i.test(f) ? `<img src="${url}&t=${Date.now()}" alt="${esc(f)}">` : /\.drawio$/i.test(f) ? "<p>This is a draw.io drawing. Download it, change it in the free draw.io app, and upload it again. The picture in the paper is then made new.</p>" : "<p>This file belongs to the style of the conference and is not edited here.</p>"}<p><a class="btn" href="${url}" download>${icon("down")}Download</a></p></div>`;
     } else {
-      openPaper.show(box, f, { onSave: doBuild, onPoint: at => { if (side === "pdf" && !small()) showInPdf(at); }, onSelect: s => { picked = s.text; const el = $("#picked"); if (el) { el.hidden = !picked; el.textContent = `Only the selected text (${plural(picked.split(/\s+/).filter(Boolean).length, "word")})`; } } });
+      openPaper.show(box, f, { readOnly: !mine.edit, onSave: doBuild, onPoint: at => { if (side === "pdf" && !small()) showInPdf(at); }, onSelect: s => { picked = s.text; const el = $("#picked"); if (el) { el.hidden = !picked; el.textContent = `Only the selected text (${plural(picked.split(/\s+/).filter(Boolean).length, "word")})`; } } });
       markAll(); if (spot) openPaper.spot(spot.line, spot.column, spot.length); else if (line) openPaper.goto(line);
     }
     if (small()) show("text");
@@ -196,7 +220,7 @@ async function viewEdit(pid, _s, current) {
       ${errs.length ? `<div class="b-note bad"><b>The PDF could not be built${pages ? ". You see the last good one." : "."}</b><ul>${errs.map(item).join("")}</ul><button type="button" id="fix">Let the agent repair it</button></div>` : ""}
       ${over ? `<p class="b-note amber">The main text has ${fmt(b.main_pages, 1)} pages. The limit is ${b.limit} (${esc(b.rule)}).</p>` : ""}
       ${warn.length ? `<details class="b-note"><summary>${plural(warn.length, "warning")}</summary><ul>${warn.map(item).join("")}</ul></details>` : ""}
-      ${pages ? `<div class="b-tools"><span class="soft small">${plural(pages, "page")}. Click a word to find it in the text, and the other way round.</span><span class="grow"></span><button class="quiet" type="button" data-z="-25" aria-label="Smaller">−</button><button class="quiet" type="button" data-z="25" aria-label="Bigger">+</button><a class="btn quiet" href="${paperUrl(pid)}/paper.pdf" target="_blank" rel="noopener">Open PDF</a></div><div class="b-pages">${Array.from({ length: pages }, (_, i) => `<div class="b-page" data-page="${i + 1}" style="width:${zoom}%"><img data-n="${i + 1}" src="${paperUrl(pid)}/pages/${i + 1}.png?t=${stamp}" alt="Page ${i + 1} of ${pages}" ${i > 2 ? 'loading="lazy"' : ""}></div>`).join("")}</div>` : building || errs.length ? "" : `<div class="empty">${tile("file")}<h2>No PDF yet</h2><p>Press Build PDF, or Ctrl+S in the text.</p></div>`}`;
+      ${pages ? `<div class="b-tools"><span class="soft small">${plural(pages, "page")}. Click a word to find it in the text, and the other way round.</span><span class="grow"></span><button class="quiet" type="button" data-z="-25" aria-label="Smaller">−</button><button class="quiet" type="button" data-z="25" aria-label="Bigger">+</button><a class="btn quiet" href="${paperUrl(pid)}/paper.pdf?k=${ticket}" target="_blank" rel="noopener">Open PDF</a></div><div class="b-pages">${Array.from({ length: pages }, (_, i) => `<div class="b-page" data-page="${i + 1}" style="width:${zoom}%"><img data-n="${i + 1}" src="${paperUrl(pid)}/pages/${i + 1}.png?k=${ticket}&t=${stamp}" alt="Page ${i + 1} of ${pages}" ${i > 2 ? 'loading="lazy"' : ""}></div>`).join("")}</div>` : building || errs.length ? "" : `<div class="empty">${tile("file")}<h2>No PDF yet</h2><p>${mine.edit ? "Press Build PDF, or Ctrl+S in the text." : "Somebody who can edit has to build it first."}</p></div>`}`;
     $$(".b-pages img").forEach(i => { i.onload = () => $(".b-pages")?.style.setProperty("--ratio", i.naturalWidth / i.naturalHeight); });
     $("#p-pdf").scrollTop = top;
   }
@@ -214,7 +238,7 @@ async function viewEdit(pid, _s, current) {
   };
   const drawBuild = () => { $("#build").disabled = building; $("#build").textContent = building ? "Building…" : "Build PDF"; drawPdf(); };
   async function doBuild() {
-    if (building) return;
+    if (building || !mine.edit) return;
     building = true; drawBuild();
     await new Promise(r => setTimeout(r, 300));  // the last letters are still on their way
     try { gotBuild(await change(base + "/build", { name: me().name })); } catch (e) { building = false; drawBuild(); toast(e.message, true); }
@@ -301,20 +325,54 @@ async function viewEdit(pid, _s, current) {
   };
 
   /* ---- bar */
+  let drawShare = null;  // draws the share window again while it is open
+  function drawRights() {
+    bench.classList.toggle("reading", !mine.edit); $("#fmt").disabled = !mine.edit; $("#reads").hidden = mine.edit;
+    $("#askEdit").disabled = mine.asks; $("#askEdit").textContent = mine.asks ? "You asked to edit" : "Ask to edit";
+    const n = mine.owner ? members.filter(m => m.asks).length : 0; $("#asksN").hidden = !n; $("#asksN").textContent = n;
+  }
+  async function refreshPeople() {
+    const r = await api(base + "/people").catch(() => null);
+    if (!r || !current()) return;
+    const could = mine.edit; ({ me: mine, people: members, link } = r);
+    drawRights(); drawShare?.();
+    if (could !== mine.edit) { toast(mine.edit ? "You can edit this paper now" : "You can only read this paper now"); start(); }
+  }
+  $("#askEdit").onclick = async () => { try { await change(base + "/ask-to-edit"); toast("The owner sees that you want to edit"); } catch (er) { toast(er.message, true); } };
   $("#share").onclick = async () => {
-    const own = location.origin + location.pathname + location.hash, info = await api("/api/share").catch(() => ({})), here = /^(localhost|127\.)/.test(location.hostname);
-    const link = here ? (info.network ? info.network + "/" + location.hash : own) : own;
+    await refreshPeople();
+    const info = await api("/api/share").catch(() => ({})), here = /^(localhost|127\.)/.test(location.hostname);
+    const site = here && info.network ? info.network + "/" : location.origin + location.pathname, owner = () => members.find(m => m.owner)?.name || "the owner";
     const d = document.createElement("dialog"); d.className = "ask-box share-box"; d.setAttribute("aria-label", "Share this paper");
-    d.innerHTML = `<h2>Share this paper</h2>
-      <div><label for="slink">Invite link</label><div class="row nowrap"><input id="slink" readonly value="${esc(link)}"><button class="primary" type="button" id="scopy">Copy</button></div>
-      <p class="small soft">${here && !info.network ? "This link opens on this computer only." : here ? "This link works for people in the same network, for example the same Wi-Fi." : "Send it to anybody. There is no limit on the number of people."} ${info.needs_code ? "To type, they also need the editing code of this server." : here && !info.network ? "" : "Everybody who has the link can edit."}</p></div>
-      ${here && !info.network ? `<details><summary>How can other people join?</summary><p><b>Everywhere:</b> put the app online for free, as the README explains. Then this link works for everybody.</p><p><b>In the same Wi-Fi:</b> stop the server and start it like this. The code is a word you choose, and people type it once.</p><pre class="cmd">$env:EDIT_CODE = "choose-a-code"\npython -m uvicorn server.app:app --host 0.0.0.0 --port ${esc(location.port || "7860")}</pre></details>` : ""}
-      <div><h3>Here now</h3><ul class="who">${people.map(x => `<li><i style="background:${esc(x.color)}">${esc([...x.name][0]?.toUpperCase() || "?")}</i><span>${esc(x.name)}${x.id === openPaper.client ? " (you)" : ""}</span>${x.id === openPaper.client ? `<button class="quiet" type="button" id="sname">Change name</button>` : ""}</li>`).join("")}<li><i class="bot">${icon("star")}</i><span>Agent<small class="soft">Suggests changes when you ask it</small></span></li></ul></div>
-      <div class="row"><button type="button" id="sdone">Done</button></div>`;
-    document.body.append(d); d.onclose = () => d.remove(); d.onclick = e => { if (e.target === d) d.close(); };
-    $("#sdone", d).onclick = () => d.close();
-    $("#scopy", d).onclick = async () => { const i = $("#slink", d); i.select(); try { await navigator.clipboard.writeText(link); } catch { document.execCommand("copy"); } $("#scopy", d).textContent = "Copied"; };
-    const nameButton = $("#sname", d); if (nameButton) nameButton.onclick = () => { d.close(); rename(); };
+    const row = m => {
+      const you = m.id === mine.id, now = people.some(x => x.person === m.id), what = m.owner ? "Owner" : m.edit ? "Can edit" : "Can read";
+      return `<li><i style="background:${esc(m.color)}">${esc([...m.name][0]?.toUpperCase() || "?")}</i><span><b>${esc(m.name)}${you ? " (you)" : ""}</b><small class="soft">${what}${m.share && !m.owner ? " and share" : ""}${now ? ". Here now" : ""}${m.asks ? '. <em class="warn">Asks to edit</em>' : ""}</small></span>
+        ${mine.owner && !you ? `<label class="tick"><input type="checkbox" data-right="edit" data-m="${m.id}" ${m.edit ? "checked" : ""}>Edit</label><label class="tick"><input type="checkbox" data-right="share" data-m="${m.id}" ${m.share ? "checked" : ""}>Share</label><button class="quiet" type="button" data-out="${m.id}">Remove</button>` : you ? `<button class="quiet" type="button" id="sname">Change name</button>` : ""}</li>`;
+    };
+    drawShare = () => {
+      const url = `${site}#/edit/${encodeURIComponent(pid)}/${link}`, at = document.activeElement?.dataset;
+      d.innerHTML = `<h2>Share this paper</h2>
+        ${link ? `<div><label for="slink">Invite link</label><div class="row nowrap"><input id="slink" readonly value="${esc(url)}"><button class="primary" type="button" id="scopy">Copy</button></div>
+          <p class="small soft">${here && !info.network ? "This link opens on this computer only." : here ? "This link works for people in the same network, for example the same Wi-Fi." : "Send it to the people you want to invite."} Whoever opens it can read the paper. ${mine.owner ? "You decide below who may edit and who may invite others." : `${esc(owner())} decides who may edit.`}</p>
+          ${mine.owner ? `<button class="quiet" type="button" id="snew">Make a new link</button>` : ""}</div>` : `<p class="soft">${esc(owner())} has not given you the right to share this paper.</p>`}
+        ${link && here && !info.network ? `<details><summary>How can other people join?</summary><p><b>Everywhere:</b> put the app online for free, as the README explains. Then the link works for everybody you send it to.</p><p><b>In the same Wi-Fi:</b> stop the server and start it like this:</p><pre class="cmd">python -m uvicorn server.app:app --host 0.0.0.0 --port ${esc(location.port || "7860")}</pre></details>` : ""}
+        <div><h3>People in this paper</h3><ul class="who">${members.map(row).join("")}<li><i class="bot">${icon("star")}</i><span><b>Agent</b><small class="soft">Suggests changes when somebody who can edit asks it</small></span></li></ul></div>
+        <div class="row"><button type="button" id="sdone">Done</button></div>`;
+      if (at?.m) $(`[data-right="${at.right}"][data-m="${at.m}"]`, d)?.focus();
+    };
+    drawShare(); document.body.append(d);
+    d.onclose = () => { drawShare = null; d.remove(); };
+    d.onclick = async e => {
+      const t = e.target;
+      if (t === d || t.id === "sdone") return d.close();
+      if (t.id === "sname") { d.close(); return rename(); }
+      try {
+        if (t.id === "scopy") { const i = $("#slink", d); i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand("copy"); } t.textContent = "Copied"; }
+        if (t.id === "snew" && await askFor({ title: "Make a new invite link?", text: "The old link stops working. People who are in the paper already stay.", ok: "Make a new link" })) { await change(base + "/link"); toast("The old link does not work any more"); }
+        if (t.dataset.out) { const m = members.find(x => x.id === t.dataset.out); if (await askFor({ title: `Remove ${m.name}?`, text: "They cannot open the paper any more. The invite link is made new too, so the old one does not let them back in.", ok: "Remove" })) await change(`${base}/people/${m.id}`, null, "DELETE"); }
+      } catch (er) { toast(er.message, true); }
+    };
+    d.onchange = async e => { const { right, m } = e.target.dataset; if (right) try { await change(`${base}/people/${m}`, { [right]: e.target.checked }); } catch (er) { e.target.checked = !e.target.checked; toast(er.message, true); } };
     d.showModal();
   };
   const rename = async () => { const n = await askFor({ title: "Your name", text: "Other people see it next to your cursor.", label: "Name", value: me().name }); if (n) { localStorage.setItem("myName", n); start(); } };
@@ -331,7 +389,7 @@ async function viewEdit(pid, _s, current) {
   /* ---- live connection */
   function start() {
     openPaper?.close();
-    openPaper = PaperEditor.open({ url: (API || location.origin).replace(/^http/, "ws") + base + "/live", ...me(), code: localStorage.getItem("editCode") || "", onEvent: event });
+    openPaper = PaperEditor.open({ url: (API || location.origin).replace(/^http/, "ws") + base + "/live", ...me(), person: myKey(), onEvent: event });
     ready = false;
   }
   function event(ev) {
@@ -339,7 +397,7 @@ async function viewEdit(pid, _s, current) {
     if (ev.type === "ready" && !ready) { ready = true; state("All changes saved"); openFile(file); if (small()) show("text"); }
     if (ev.type === "ready" || ev.type === "saved") state("All changes saved");
     if (ev.type === "offline") state("Not connected. Your changes are kept here and sent later.", true);
-    if (ev.type === "people") people = ev.people, $("#people").innerHTML = ev.people.slice(0, 12).map(x => { const mine = x.id === openPaper.client, t = esc(x.name) + (mine ? " (you)" : ""); return `<button type="button" ${mine ? "data-me=1" : ""} style="background:${esc(x.color)}" title="${t}" aria-label="${t}">${esc([...x.name][0]?.toUpperCase() || "?")}</button>`; }).join("") + (ev.people.length > 12 ? `<span>+${ev.people.length - 12}</span>` : "");
+    if (ev.type === "people") people = ev.people, drawShare?.(), $("#people").innerHTML = ev.people.slice(0, 12).map(x => { const mine = x.id === openPaper.client, t = esc(x.name) + (mine ? " (you)" : ""); return `<button type="button" ${mine ? "data-me=1" : ""} style="background:${esc(x.color)}" title="${t}" aria-label="${t}">${esc([...x.name][0]?.toUpperCase() || "?")}</button>`; }).join("") + (ev.people.length > 12 ? `<span>+${ev.people.length - 12}</span>` : "");
     if (ev.type === "files") { files = ev.files; drawFiles(); if (!files.some(f => f.name === file)) openFile("main.tex"); }
     if (ev.type === "building") { building = true; drawBuild(); }
     if (ev.type === "build") gotBuild(ev.build);
@@ -348,10 +406,13 @@ async function viewEdit(pid, _s, current) {
     if (ev.type === "versions" && side === "versions") drawVersions();
     if (ev.type === "format") { format = ev.format; $("#fmt").value = format; }
     if (ev.type === "reload") { toast("This paper was changed outside the editor. It is loaded again."); start(); }
-    if (ev.type === "code") askCode().then(c => c ? start() : state("You need the editing code to type here", true));
+    if (ev.type === "access") refreshPeople();
+    if (ev.type === "joined" && mine.owner && ev.person !== mine.id) toast(`${ev.name} came in and can read. Open Share to let them edit.`);
+    if (ev.type === "asks" && mine.owner) toast(`${ev.name} asks to edit. Open Share to decide.`);
+    if (ev.type === "removed") noEntry("You are not in this paper any more", "The owner closed your access. Ask them for a new invite if this is a mistake.");
     if (ev.type === "missing") { closePaper(); location.hash = "#/edit"; toast("This paper is not on the server any more", true); }
   }
   $("#fname").textContent = file;
-  drawFiles(); drawBuild(); drawAgent(); show("pdf"); if (small()) show("text");
-  start();
+  drawFiles(); drawBuild(); drawAgent(); show("pdf"); if (small()) show("text"); drawRights();
+  start(); refreshPeople();
 }
