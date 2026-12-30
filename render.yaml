@@ -10,17 +10,15 @@ services:
     envVars:
       - key: MAX_CONCURRENT_JOBS
         value: "1"
-      - key: ALLOWED_ORIGINS        # your GitHub Pages address, e.g. https://YOUR-NAME.github.io
-        sync: false
+      - key: MAX_BUILDS
+        value: "1"
       - key: NVIDIA_API_KEY
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
       - key: GROQ_API_KEY
         sync: false
-      - key: SEMANTIC_SCHOLAR_API_KEY
-        sync: false
-      - key: OPENALEX_API_KEY
-        sync: false
-      - key: EDIT_CODE              # needed once to put a paper into the editor; Render makes one, see Environment
+      - key: EDIT_CODE              # needed to use your API keys and to put papers into the editor; Render makes one
         generateValue: true
+# Optional, add them later under Environment: SEMANTIC_SCHOLAR_API_KEY and OPENALEX_API_KEY (more paper searches),
+# ALLOWED_ORIGINS (only if the dashboard also runs on another address, for example GitHub Pages)

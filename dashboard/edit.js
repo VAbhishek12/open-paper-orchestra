@@ -48,7 +48,7 @@ async function change(path, body, method = "POST", raw = false) {
   }
 }
 async function askCode() {
-  const c = await askFor({ title: "Editing code", text: "The owner of this server gave it a code. You need it once to put a paper into the editor here. People you invite do not need it.", label: "Code", type: "password", ok: "Continue" });
+  const c = await askFor({ title: "Editing code", text: "The owner of this server gave it a code. It is needed to put a paper into the editor and to write one with the server's API keys. Invited people do not need it.", label: "Code", type: "password", ok: "Continue" });
   if (c) localStorage.setItem("editCode", c);
   return c;
 }

@@ -208,7 +208,9 @@ def compile_pdf(tex_path: Path, timeout: int = 240) -> tuple[bool, str]:
     if eng is None:
         return False, "No LaTeX engine found (install tectonic, MiKTeX or TeX Live)."
     # The text comes from a model or from people typing in the editor: no shell commands, no files outside the paper.
-    env = {**os.environ, "openin_any": "p", "openout_any": "p"}
+    # LaTeX does not need the API keys, so it does not get them.
+    env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET|PASSWORD|EDIT_CODE", k)}
+    env |= {"openin_any": "p", "openout_any": "p"}
     if (TOOLS / "tectonic").exists():
         env.setdefault("TECTONIC_CACHE_DIR", str(TOOLS / "cache" / "tectonic"))
 

@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 import requests
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -199,7 +199,7 @@ def providers():
             item["reachable"] = _reachable(base)
         out.append(item)
     profiles = {p: json.loads(f.read_text(encoding="utf-8"))["models"] for p, f in PROFILES.items()}
-    return {"providers": out, "profiles": profiles, "roles": ROLES}
+    return {"providers": out, "profiles": profiles, "roles": ROLES, "needs_code": not collab.code_ok(None)}
 
 
 @app.get("/api/graph")
@@ -216,8 +216,13 @@ def example():
 
 
 @app.post("/api/jobs")
-def create_job(req: JobRequest):
+def create_job(req: JobRequest, x_edit_code: str | None = Header(None)):
+    """On a public server (EDIT_CODE is set) the server's own API keys work only with the code. Others bring their own."""
     keys = {k: v.strip() for k, v in req.api_keys.items() if k in KEY_ENVS and v and v.strip()}
+    if not collab.code_ok(x_edit_code):
+        if not keys:
+            raise HTTPException(401, "This server asks for an editing code. Without it, paste a free API key of your own")
+        keys = {env: "" for env in KEY_ENVS} | keys
     cfg = _config(req)
     _preflight(cfg, keys)
     jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]

@@ -87,8 +87,9 @@ For your own paper, make a folder with `idea.md` and `experimental_log.md`, like
 2. Open the address Render gives you. The dashboard and the editor are both there.
 
 Render's free plan sleeps after 15 minutes without visitors and forgets its files on a restart, so download the papers you
-want to keep. Render also makes an `EDIT_CODE` (see **Environment** there). You need it once, to put your first
-paper into the editor. People you invite do not need it.
+want to keep. Render also makes an `EDIT_CODE` (see **Environment** there). Without this code, visitors can look at
+the examples or write a paper with their own free key, but nobody can use your keys. The editor asks you for it once. People you
+invite to a paper do not need it.
 
 ## Built with
 

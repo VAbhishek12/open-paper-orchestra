@@ -49,6 +49,47 @@ def test_job_validation(client, monkeypatch):
     assert client.post("/api/jobs/nope/approve", json={}).status_code == 404
 
 
+def test_strangers_cannot_use_the_keys_of_a_public_server(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(server, "_worker", lambda job, cfg, materials, keys: started.append(dict(keys)))
+    for env in server.KEY_ENVS:
+        monkeypatch.setenv(env, "key-of-the-owner")
+    monkeypatch.setenv("EDIT_CODE", "open-sesame")
+    job = {"idea": "x" * 30, "experimental_log": "y" * 30}
+    for headers in ({}, {"X-Edit-Code": "wrong"}):
+        r = client.post("/api/jobs", json=job, headers=headers)
+        assert r.status_code == 401 and "editing code" in r.json()["detail"]
+    assert client.get("/api/providers").json()["needs_code"] is True
+    own = {**job, "api_keys": {"NVIDIA_API_KEY": "key-of-the-visitor"}}
+    assert client.post("/api/jobs", json=own).status_code == 200
+    assert client.post("/api/jobs", json=job, headers={"X-Edit-Code": "open-sesame"}).status_code == 200
+    while len(started) < 2:
+        pass
+    visitor, owner = sorted(started, key=len, reverse=True)
+    chain = ["groq:a", "nvidia:b", "openrouter:c:free"]
+    llm = server.LLM(chain, keys=visitor)
+    assert llm.available() == ["nvidia:b"] and llm._key("GROQ_API_KEY") == ""
+    assert owner == {} and server.LLM(chain, keys=owner).available() == chain
+    from orchestra.rag import make_embedder
+    assert make_embedder("openrouter:m:free", visitor) is None and make_embedder("openrouter:m:free", owner)
+
+
+def test_latex_does_not_get_the_keys(tmp_path, monkeypatch):
+    from orchestra import latex
+    seen = {}
+    monkeypatch.setenv("NVIDIA_API_KEY", "secret")
+    monkeypatch.setenv("EDIT_CODE", "secret")
+    monkeypatch.setattr(latex, "find_engine", lambda: ["pdflatex"])
+
+    def fake(cmd, env, **_):
+        seen.update(env)
+        raise latex.subprocess.TimeoutExpired(cmd, 1)
+    monkeypatch.setattr(latex.subprocess, "run", fake)
+    (tmp_path / "a.tex").write_text("x", encoding="utf-8")
+    latex.compile_pdf(tmp_path / "a.tex")
+    assert "secret" not in seen.values() and seen["openin_any"] == "p" and "PATH" in {k.upper() for k in seen}
+
+
 def test_providers_never_return_key_values(client, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "secret-test-value-123")
     monkeypatch.setattr(server, "_reachable", lambda base: False)

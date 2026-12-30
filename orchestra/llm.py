@@ -45,6 +45,11 @@ def costs_money(spec: str) -> bool:
     return provider == "openrouter" and not model.endswith(":free") and os.environ.get("ALLOW_PAID_MODELS") != "1"
 
 
+def pick_key(keys: dict | None, env: str) -> str | None:
+    """The key of this run, or the one of the server. An empty key in `keys` means: the server's key must not be used."""
+    return keys[env] if keys and env in keys else os.environ.get(env)
+
+
 def load_dotenv(path: str | Path = ".env") -> None:
     """Minimal .env loader (no external dependency)."""
     p = Path(path)
@@ -106,15 +111,15 @@ class LLM:
         self.log = log or (lambda *a: None)
         self.role = role
         self.tracker = tracker
-        # per-run API keys ("bring your own key" in the web app); never written to disk or logs
-        self.keys = {k: v for k, v in (keys or {}).items() if v}
+        # per-run API keys ("bring your own key" in the web app); never written to disk or logs. See pick_key
+        self.keys = dict(keys or {})
         self.think = think  # False: answer at once. Good for sorting and short text, and several times faster
         self.calls = 0
         self.last_spec = ""  # the model that gave the latest answer
         self._lock = threading.Lock()
 
     def _key(self, env: str) -> str | None:
-        return self.keys.get(env) or os.environ.get(env)
+        return pick_key(self.keys, env)
 
     def available(self) -> list[str]:
         """Specs in the chain whose provider has a key (or needs none)."""

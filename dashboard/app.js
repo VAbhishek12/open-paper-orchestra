@@ -162,8 +162,8 @@ async function viewNew() {
   const num = id => $("#" + id).value === "" ? null : +$("#" + id).value;  // empty: the agents decide
   const setSize = k => { choose("size", k); for (const f of ["iters", "cites", "revs"]) $("#" + f).value = SIZES[k][f]; };
   const have = KEY_FIELDS.some(([e]) => serverKeys.has(e));
-  $("#profileNote").textContent = have ? "Free, open models. This server already has a free key, so you can start right away." : "Free, open models. Paste one free key below to start.";
-  $("#keys").innerHTML = `<details ${have ? "" : "open"}><summary>Use your own keys</summary><div class="grid" style="gap:14px">${KEY_FIELDS.map(([env, name, url]) => `<div><label for="k_${env}">${name}<span class="hint">${serverKeys.has(env) ? "The server has one. " : ""}<a href="${url}" target="_blank" rel="noopener">Get a free key</a></span></label><input id="k_${env}" type="password" autocomplete="off" placeholder="Optional"></div>`).join("")}<p class="small soft">Keys are used for this paper only. They stay in memory while it runs and are never saved.</p></div></details>`;
+  $("#profileNote").textContent = have ? prov.needs_code ? "Free, open models. Paste a free NVIDIA key of your own below, that one is enough. Or use the code from the owner of this server." : "Free, open models. This server already has a free key, so you can start right away." : "Free, open models. Paste a free NVIDIA key below to start, that one is enough.";
+  $("#keys").innerHTML = `<details ${have && !prov.needs_code ? "" : "open"}><summary>Use your own keys</summary><div class="grid" style="gap:14px">${KEY_FIELDS.map(([env, name, url]) => `<div><label for="k_${env}">${name}<span class="hint">${serverKeys.has(env) ? "The server has one. " : ""}<a href="${url}" target="_blank" rel="noopener">Get a free key</a></span></label><input id="k_${env}" type="password" autocomplete="off" placeholder="Optional"></div>`).join("")}<p class="small soft">Keys are used for this paper only. They stay in memory while it runs and are never saved.</p></div></details>`;
   setSize("full");
   $("#size").onclick = e => { const b = e.target.closest("button"); if (b) setSize(b.dataset.v); };
   for (const f of ["figs", "iters", "cites", "revs"]) $("#" + f).oninput = () => choose("size", "");
@@ -184,7 +184,7 @@ async function viewNew() {
     KEY_FIELDS.forEach(([env]) => { const v = $("#k_" + env)?.value.trim(); if (v) api_keys[env] = v; });
     $("#go").disabled = true; $("#go").textContent = "Starting…"; $("#err").innerHTML = "";
     try {
-      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ idea: $("#idea").value, experimental_log: $("#log").value, guidelines: $("#guide").value, references: $("#refs").value, format: $("#format").value, api_keys, max_figures: num("figs"), refine_iterations: num("iters"), max_citations: num("cites"), n_reviewers: num("revs"), approve_outline: $("#approve").checked }) });
+      const job = await change("/api/jobs", { idea: $("#idea").value, experimental_log: $("#log").value, guidelines: $("#guide").value, references: $("#refs").value, format: $("#format").value, api_keys, max_figures: num("figs"), refine_iterations: num("iters"), max_citations: num("cites"), n_reviewers: num("revs"), approve_outline: $("#approve").checked });
       location.hash = "#/job/" + job.id;
     } catch (ex) { fail(ex.message); $("#go").disabled = false; $("#go").textContent = "Start writing"; }
   };

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import os
 import re
@@ -178,13 +179,14 @@ async def _room(pid: str) -> Room:
     return _rooms[pid]
 
 
-def _code_ok(code: str | None) -> bool:
-    return not os.environ.get("EDIT_CODE") or code == os.environ["EDIT_CODE"]
+def code_ok(code: str | None) -> bool:
+    right = os.environ.get("EDIT_CODE")
+    return not right or hmac.compare_digest((code or "").encode(), right.encode())
 
 
 def may_create(x_edit_code: str | None = Header(None)) -> None:
     """Set EDIT_CODE on a public server: then only people who know it can put papers into the editor."""
-    if not _code_ok(x_edit_code):
+    if not code_ok(x_edit_code):
         raise HTTPException(401, "This server asks for an editing code")
 
 

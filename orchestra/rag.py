@@ -21,7 +21,7 @@ import requests
 
 from . import guard
 from .literature import UA, _RateLimiter
-from .llm import PROVIDERS, costs_money
+from .llm import PROVIDERS, costs_money, pick_key
 
 DEFAULTS = {"enabled": True, "fulltext_papers": 12, "top_k": 4, "chunk_words": 180,
             "overlap_words": 40, "max_per_paper": 2, "embeddings": None}
@@ -115,12 +115,11 @@ def make_embedder(spec: str | None, keys: dict | None = None):
     """Return `texts -> vectors` for "provider:model", or None if that provider has no key."""
     if not spec:
         return None
-    import os
     provider, _, model = spec.partition(":")
     if provider not in PROVIDERS or not model:
         return None
     base, env = PROVIDERS[provider]
-    key = (keys or {}).get(env) or os.environ.get(env or "") if env else "ollama"
+    key = pick_key(keys, env) if env else "ollama"
     if not key or costs_money(spec):
         return None
     url = base.rstrip("/") + "/embeddings"
