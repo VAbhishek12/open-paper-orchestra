@@ -1,3 +1,5 @@
+![Open PaperOrchestra](assets/banner.svg)
+
 # Open PaperOrchestra
 
 **Give it your idea and your experiment log. Five AI agents write a research paper with real references, figures and a
