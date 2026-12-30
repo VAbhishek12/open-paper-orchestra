@@ -1,5 +1,42 @@
 # Results so far
 
+## Main test (test 7), 30 December 2026: two of three models are finished
+
+The plan fixed the guesses, the 100 tables per model and the rules before the first answer. GPT-OSS 20B is still running.
+
+| Model | Number after the name is... | Tables | First column wrong | Wrong in *apart* | p | p for four comparisons (Holm) |
+|---|---|---|---|---|---|---|
+| Nemotron 3.5 Lightning 30B | the first number (*last*) | 95 | 34 | 19 | 0.011 | 0.023 |
+| Nemotron 3.5 Lightning 30B | a number to leave out (*number*) | 97 | 31 | 19 | 0.0075 | 0.023 |
+| Nemotron 3 Nano Omni 30B | the first number (*last*) | 94 | 57 | 46 | 0.071 | 0.071 |
+| Nemotron 3 Nano Omni 30B | a number to leave out (*number*) | 99 | 75 | 49 | 0.000006 | 0.000025 |
+
+In *apart* the word "ok" stands between the row name and the first number. The final correction will be over six comparisons. Whatever
+the third model shows, the three small p-values stay below 0.05.
+
+What the wrong first column holds:
+
+| Model | Way | Wrong | First column of the source | Column to leave out | Another column | Mixed |
+|---|---|---|---|---|---|---|
+| Lightning | *last* | 34 | **31** | 0 | 2 | 1 |
+| Lightning | *number* | 31 | 14 | 9 | 8 | 0 |
+| Nano Omni | *last* | 57 | **51** | 0 | 5 | 1 |
+| Nano Omni | *number* | 75 | 8 | **63** | 1 | 3 |
+
+- **Supported: a wrong first column is not random.** In *last* it holds the first column of the source in 82 of 91 cases.
+- **Supported in Nano Omni: the number after the name is pulled in, even when it must be left out** (63 of 75). In Lightning only 9 of 31.
+- **Supported in one model only: a word in between helps (H6).** Clear in Lightning, too weak in Nano Omni.
+- **Against the simple explanation:** in Lightning the *other* columns changed about as much (55 tables wrong against 39). The plan
+  said that this counts against H6. So the extra column also makes the whole task easier or harder, not only its beginning.
+  In Nano Omni the other columns went the opposite way (76 against 85).
+- **It is not the whole story.** Also with the word in between, the first column was wrong in 19 to 49 tables.
+- Of the eight models that were asked, three passed the rule for the main test. Qwen4 35B, Inkling 2 Mini and Laguna XS 2.1 never got
+  the first column wrong in 12 tables. Inkling 2 Small answered only 5 and ALLaM 2 7B gave no finished answer, so nothing can be said about them.
+
+**What comes next:** GPT-OSS 20B, and test 8, which blocks the look at that number inside a small model.
+
+## Earlier tests
+
 First results, 30 December 2026. **One model has finished test 4** (Nemotron 3.5 Lightning, 30B, thinking switched off, temperature 0,
 120 tables, of which 3 are counted as unfinished). Two more models have only a few tables. Read these as a first signal.
 
