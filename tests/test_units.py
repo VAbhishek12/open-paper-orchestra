@@ -236,3 +236,16 @@ def test_a_number_from_a_sentence_of_the_log_is_left_alone():
 def test_headings_have_no_full_stop():
     out = latex.clean_headings("\\subsection{Routed computation.}\nText.", "Related Work")
     assert out == "\\subsection{Routed computation}\nText."
+
+
+def test_a_rewrite_cannot_lose_figures_or_tables():
+    from orchestra.agents import keep_floats
+    fig = "\\begin{figure}[t]\n\\includegraphics[width=1cm]{figures/a.png}\n\\label{fig:a}\n\\end{figure}"
+    tab = "\\begin{table*}[t]\n\\label{tab:b}\n\\begin{tabular}{l}x\\end{tabular}\n\\end{table*}"
+    old = f"See Figure~\\ref{{fig:a}}.\n\n{fig}\n\n{tab}\n\nEnd."
+    assert keep_floats(old, old) == (old, [])
+    new, back = keep_floats(old, "Better, see Figure~\\ref{fig:a}.\n\nLast words.")
+    assert back == ["fig:a", "tab:b"] and new.count(fig) == 1 and new.count(tab) == 1
+    assert new.index("Better") < new.index(fig) < new.index("Last words") < new.index(tab)
+    moved = f"{tab}\n\nText.\n\n{fig}"
+    assert keep_floats(old, moved) == (moved, [])

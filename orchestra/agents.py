@@ -628,6 +628,29 @@ def count_words(latex_text: str) -> int:
     return len(re.findall(r"[A-Za-z0-9][\w'.-]*", t))
 
 
+FLOAT_RE = re.compile(r"\\begin\{(figure|table)(\*?)\}.*?\\end\{\1\2\}", re.S)
+
+
+def keep_floats(old: str, new: str) -> tuple[str, list[str]]:
+    """Put back the figures and tables of `old` that a rewrite left out: behind the paragraph that mentions them, or else at
+    the end. Returns the text and the names of what came back."""
+    back = []
+    for m in FLOAT_RE.finditer(old):
+        block = m.group()
+        names = re.findall(r"\\label\{([^}]*)\}", block) or re.findall(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]*)\}", block)
+        if not names or any(f"{{{n}}}" in x.group() for n in names for x in FLOAT_RE.finditer(new)):
+            continue
+        at, inside = None, [x.span() for x in FLOAT_RE.finditer(new)]
+        for ref in re.finditer(r"\\(?:c?ref|autoref|Cref)\{([^}]*)\}", new):
+            if set(names) & {r.strip() for r in ref.group(1).split(",")} and not any(a <= ref.start() < b for a, b in inside):
+                at = new.find("\n\n", ref.end())
+                break
+        at = len(new.rstrip()) if at in (None, -1) or any(a < at < b for a, b in inside) else at
+        new = f"{new[:at].rstrip()}\n\n{block}\n\n{new[at:].lstrip()}".rstrip() + "\n"
+        back.append(names[0])
+    return new, back
+
+
 def shorten(ctx: Ctx, draft: dict, cut: int) -> None:
     """Take about `cut` words out of the sections that are longest for the chosen format. Changes the draft."""
     budget = word_budget(ctx.fmt) if ctx.fmt else {}
@@ -774,6 +797,9 @@ Return the complete revised {sec}.
 {LATEX_RULES}
 {ANTI_LEAK}""", max_tokens=ctx.cfg.get("section_max_tokens", 4096)))
             if len(out) > 0.5 * len(current):  # guard against truncated rewrites
+                out, back = keep_floats(current, out)
+                if back:
+                    ctx.log(f"   [refine] {sec}: the rewrite left out {', '.join(back)}, put back")
                 if sec == "abstract":
                     new["abstract"] = out
                 else:
