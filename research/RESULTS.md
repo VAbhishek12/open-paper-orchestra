@@ -31,7 +31,8 @@ What the wrong first column holds:
   In Nano Omni the other columns went the opposite way (76 against 85).
 - **It is not the whole story.** Also with the word in between, the first column was wrong in 19 to 49 tables.
 - Of the eight models that were asked, three passed the rule for the main test. Qwen4 35B, Inkling 2 Mini and Laguna XS 2.1 never got
-  the first column wrong in 12 tables. Inkling 2 Small answered only 5 and ALLaM 2 7B gave no finished answer, so nothing can be said about them.
+  the first column wrong in 12 tables. Inkling 2 Small is still being asked
+  (10 of 12 tables, none wrong). ALLaM 2 7B gave no finished answer, so nothing can be said about it.
 
 **What comes next:** GPT-OSS 20B, and test 8, which blocks the look at that number inside a small model.
 
