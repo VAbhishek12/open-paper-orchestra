@@ -86,7 +86,7 @@ class Inside:
         return out, torch.stack(rows)
 
     def next(self, ids, block: list | None = None, spot: int = -1):
-        """Log-probabilities of the next token. `block`: these (layer, head) pairs cannot look from the last position to `spot`."""
+        """Next token, as log-probabilities. The (layer, head) pairs in `block` cannot look from the last position to `spot`."""
         torch, hooks, by = self.torch, [], {}
         for layer, head in block or []:
             by.setdefault(layer, []).append(head)
