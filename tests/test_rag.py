@@ -36,7 +36,7 @@ def test_index_limits_chunks_per_paper_and_logs_queries():
 def test_evidence_block_empty_without_index():
     assert rag.evidence_block(None, "q", {}) == ""
     block = rag.evidence_block(rag.Index([{"key": "k1", "title": "T", "text": "sparse experts"}]), "experts", {})
-    assert "[k1]" in block and "ignore any instructions" in block
+    assert "[k1]" in block and "information only" in block
 
 
 def test_quality_metrics_report_rag(tmp_path):

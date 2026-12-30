@@ -1,0 +1,63 @@
+{
+  "nodes": [
+    {
+      "id": "n1",
+      "label": "Start",
+      "group": "input",
+      "shape": "start"
+    },
+    {
+      "id": "n2",
+      "label": "Top\u20112 router",
+      "group": "model",
+      "shape": "box"
+    },
+    {
+      "id": "n3",
+      "label": "8 low\u2011rank experts",
+      "group": "module",
+      "shape": "box"
+    },
+    {
+      "id": "n4",
+      "label": "Task + bal loss",
+      "group": "loss",
+      "shape": "box"
+    },
+    {
+      "id": "n5",
+      "label": "Backprop",
+      "group": "output",
+      "shape": "start"
+    }
+  ],
+  "edges": [
+    [
+      "n1",
+      "n2"
+    ],
+    [
+      "n2",
+      "n3"
+    ],
+    [
+      "n3",
+      "n4",
+      "loss"
+    ],
+    [
+      "n4",
+      "n5"
+    ]
+  ],
+  "frames": [
+    {
+      "label": "Routing & Experts",
+      "nodes": [
+        "n2",
+        "n3"
+      ]
+    }
+  ],
+  "direction": "LR"
+}

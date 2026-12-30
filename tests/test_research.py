@@ -1,0 +1,164 @@
+"""Checks around figures, numbers, formats and the paper indexes. Nothing here uses the network."""
+import os
+import re
+
+import pytest
+
+from orchestra import drawio, facts, formats
+from orchestra import literature as lit
+from orchestra.latex import assemble, compile_pdf, find_engine
+
+LOG = """RouteLoRA average 75.6, DoRA 74.3, LoRA 71.6. Without the loss, two experts together get 81% of the tokens."""
+
+
+# ------------------------------------------------------------ made-up numbers
+def test_a_chart_may_only_show_values_from_the_log():
+    assert facts.invented_values({"series": {"avg": [75.6, 74.3, 71.6]}}, LOG) == []
+    bad = facts.invented_values({"series": {"share": [41, 40]}}, LOG)  # the log only says 81 for both together
+    assert bad == ["41 (share)", "40 (share)"]
+
+
+# ------------------------------------------------------------------- diagrams
+def nodes(n):
+    return [{"id": f"n{i}", "label": f"Step {i}"} for i in range(n)]
+
+
+def test_a_simple_diagram_passes_and_a_crowded_one_is_sent_back():
+    ok = {"nodes": nodes(4), "edges": [["n0", "n1"], ["n1", "n2"], ["n2", "n3"]]}
+    assert drawio.problems(ok) == []
+    crowded = {"nodes": nodes(13), "edges": [[f"n{i}", f"n{i + 1}"] for i in range(12)]}
+    assert any("too many" in p for p in drawio.problems(crowded))
+    long = {"nodes": [*nodes(2), {"id": "x", "label": "A label that explains far too much in one box"}],
+            "edges": [["n0", "n1"], ["n1", "x"]]}
+    assert any("too long" in p for p in drawio.problems(long))
+
+
+def test_the_drawing_is_real_drawio_xml():
+    import xml.etree.ElementTree as ET
+    xml = drawio.to_xml({"nodes": [{"id": "a", "label": "A < B & C"}, {"id": "b", "label": "Out"}], "edges": [["a", "b"]]})
+    root = ET.fromstring(xml)
+    assert root.tag == "mxfile" and any("A" in (c.get("value") or "") for c in root.iter("mxCell"))
+
+
+# -------------------------------------------------------------- paper indexes
+class Answer:
+    def __init__(self, code, body=None, text=""):
+        self.status_code, self.ok, self.text, self._body = code, code == 200, text, body
+
+    def json(self):
+        return self._body
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch):
+    monkeypatch.setattr(lit.time, "sleep", lambda s: None)
+    lit._closed.clear()
+    yield
+    lit._closed.clear()
+
+
+def test_an_index_that_is_used_up_for_today_is_not_asked_again(monkeypatch):
+    calls = []
+    monkeypatch.setattr(lit.requests, "get", lambda url, **k: calls.append(url) or Answer(429, text="Insufficient budget"))
+    assert lit.openalex_search("a") == [] and lit.openalex_search("b") == []
+    assert len(calls) == 1
+
+
+def test_crossref_records_are_read(monkeypatch):
+    item = {"DOI": "10.1109/x.1", "type": "proceedings-article", "title": ["Routing &amp; LoRA"], "container-title": ["CVPR"],
+            "author": [{"given": "Ada", "family": "Lovelace"}], "issued": {"date-parts": [[2026, 6]]},
+            "abstract": "<jats:p>We route tokens.</jats:p>", "is-referenced-by-count": 3}
+    monkeypatch.setattr(lit.requests, "get", lambda url, **k: Answer(200, {"message": {"items": [item, {"type": "component"}]}}))
+    p, = lit.crossref_search("routing")
+    assert (p["title"], p["date"], p["authors"]) == ("Routing & LoRA", "2026-06-01", ["Ada Lovelace"])
+    assert p["abstract"] == "We route tokens."
+
+
+def test_verified_paper_gets_its_summary_from_another_index(monkeypatch):
+    base = {"authors": ["A B"], "year": 2024, "doi": None, "arxiv": None, "citations": 0}
+    monkeypatch.setattr(lit, "s2_search", lambda q, n: [])
+    monkeypatch.setattr(lit, "openalex_search", lambda q, n: [{**base, "title": "Good Paper on Routing", "doi": "10.1/x"}])
+    full = {**base, "title": "Good paper on routing", "abstract": "w " * 60}
+    monkeypatch.setattr(lit, "arxiv_search", lambda q, n, field="all": [full])
+    monkeypatch.setattr(lit, "crossref_search", lambda q, n: [])
+    p = lit.verify_title("Good Paper on Routing")
+    assert p["doi"] == "10.1/x" and len(p["abstract"]) > 50
+
+
+# -------------------------------------------------------------------- formats
+def test_every_format_is_complete():
+    for f in formats.FORMATS.values():
+        for mark in ("<<TITLE>>", "<<ABSTRACT>>", "<<BODY>>"):
+            assert mark in f.template, f.id
+    with pytest.raises(ValueError):
+        formats.get("no-such-venue")
+
+
+@pytest.mark.skipif(not find_engine(), reason="no LaTeX on this machine")
+@pytest.mark.parametrize("fid", list(formats.FORMATS) if os.environ.get("ALL_FORMATS") else ["cvpr", "ieee"])
+def test_a_paper_builds_in_the_format(fid, tmp_path):
+    fmt = formats.get(fid)
+    formats.copy_files(fmt, tmp_path)
+    tex = assemble(fmt.template, "A Test", "Short.", {"introduction": "\\section{Introduction}\nHello \\cite{a2020b}."})
+    (tmp_path / "main.tex").write_text(tex, encoding="utf-8")
+    (tmp_path / "references.bib").write_text("@article{a2020b, title={B}, author={A, C}, journal={D}, year={2020}}")
+    ok, err = compile_pdf(tmp_path / "main.tex")
+    assert ok, err
+
+
+def test_charts_with_mixed_units_or_almost_no_data_are_refused():
+    mixed = {"categories": ["Training throughput (x)", "Latency overhead (%)"],
+             "series": {"Ours": [0.91, 6.0]}, "ylabel": "Value"}
+    assert len(facts.weak_chart(mixed)) == 3
+    good = {"categories": ["BoolQ", "PIQA"], "series": {"LoRA": [69.8, 80.0], "Ours": [72.9, 83.8]}, "ylabel": "Accuracy (%)"}
+    assert facts.weak_chart(good) == []
+    models = {"categories": ["LoRA", "Ours (top-2)", "Ours (top-1)"],
+              "series": {"Avg": [71.6, 75.6, 74.8]}, "ylabel": "Accuracy (%)"}
+    assert facts.weak_chart(models) == []
+
+
+def test_a_section_that_is_far_too_short_is_asked_for_again():
+    from types import SimpleNamespace
+
+    from orchestra.agents import SectionWritingAgent
+    answers = ["word " * 100, "word " * 850]
+    ctx = SimpleNamespace(llms={"writer": SimpleNamespace(chat=lambda *a, **k: answers.pop(0))}, cfg={}, log=lambda m: None,
+                          fmt=formats.get("iclr"))
+    assert len(SectionWritingAgent._write(ctx, "method", "p").split()) == 850 and not answers
+
+
+def test_finished_sections_are_kept_when_a_run_stops(tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    import pytest
+
+    from orchestra.agents import Ctx, SectionWritingAgent
+    from orchestra.llm import LLMError
+    asked = []
+
+    def chat(prompt, **_):
+        asked.append(next((s for s in ("METHOD", "EXPERIMENTS", "CONCLUSION") if f"Write the {s} section" in prompt), "ABSTRACT"))
+        if asked == ["METHOD", "EXPERIMENTS"]:
+            raise LLMError("the computer was closed")
+        return "word " * 1200
+
+    def run(resume):
+        ctx = Ctx(idea="i", exp_log="l", template="", guidelines="", out=tmp_path, cfg={}, log=lambda m: None,
+                  llms={"writer": SimpleNamespace(chat=chat)})
+        ctx.state["resume"] = resume
+        return SectionWritingAgent().run(ctx, {"title": "T"}, [], {"papers": [], "introduction": "a", "related_work": "b"})
+    with pytest.raises(LLMError):
+        run(False)
+    assert list(json.loads((tmp_path / "sections.json").read_text())) == ["method"]
+    assert run(True)["sections"]["method"].startswith("word")
+    assert asked == ["METHOD", "EXPERIMENTS", "EXPERIMENTS", "CONCLUSION", "ABSTRACT"]
+
+
+def test_times_font_has_its_encoding():
+    """Without T1 the free LaTeX engine drops bold and small capitals without any warning."""
+    for f in formats.FORMATS.values():
+        style = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in f.folder.glob("*.sty"))
+        tex = (f.folder / "template.tex").read_text(encoding="utf-8")
+        if re.search(r"\\(?:usepackage|RequirePackage)(?:\[.*\])?\{[^}]*\btimes\b", tex + style):
+            assert "[T1]{fontenc}" in tex, f.folder.name

@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import re
 
+from orchestra import facts
+
 NUM_RE = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
 CITE_RE = re.compile(r"\\cite[a-z]*\*?\{([^}]*)\}")
 OWN_SECTIONS = ("abstract", "method", "experiments", "conclusion")  # these describe our own work and numbers
@@ -59,6 +61,30 @@ def check_labels(draft: dict) -> list[str]:
     out = [f"\\ref{{{r}}} points to a label that does not exist" for r in sorted(refs - labels)]
     out += [f"{x} is never mentioned in the text" for x in sorted(labels - refs) if x.startswith(("fig:", "tab:"))]
     return out
+
+
+REF_RE = re.compile(r"\\(?:c?ref|autoref|eqref|Cref)\{([^}]*)\}")
+
+
+def add_equation_labels(draft: dict) -> list[str]:
+    """A model often points to "eq:route" but forgets the label, and the PDF then shows "??". Put the label on the equation
+    it means: the closest one without a label before the first mention, or else the first one after it. Changes the draft."""
+    added = []
+    for name, text in list(draft["sections"].items()):
+        have = set(re.findall(r"\\label\{([^}]*)\}", "\n".join(parts(draft).values())))
+        wanted = dict.fromkeys(m.group(1).strip() for m in REF_RE.finditer(text or "")
+                               if m.group(0).startswith("\\eqref") or m.group(1).strip().startswith("eq"))
+        for ref in [r for r in wanted if r not in have and "," not in r]:
+            free = [m for m in re.finditer(r"\\begin\{equation\}.*?\\end\{equation\}", text, re.S) if "\\label{" not in m.group()]
+            at = next(m.start() for m in REF_RE.finditer(text) if m.group(1).strip() == ref)
+            before, after = [m for m in free if m.start() < at], [m for m in free if m.start() >= at]
+            if before or after:
+                eq = before[-1] if before else after[0]
+                pos = eq.start() + len("\\begin{equation}")
+                text = text[:pos] + f"\\label{{{ref}}}" + text[pos:]
+                added.append(ref)
+        draft["sections"][name] = text
+    return added
 
 
 def apply_edits(draft: dict, edits: list, valid_keys: set[str], source: str, strict: bool = True) -> tuple[dict, list, list]:
@@ -111,11 +137,28 @@ FORMAT = ('Return JSON {"edits": [{"section": "abstract|introduction|related_wor
           'small. If something needs no change, leave it out. At most 15 edits.')
 
 
+def correct_tables(ctx, draft: dict) -> list[str]:
+    """Numbers that slipped into another row or column go back to the value of the log. Changes the draft."""
+    notes = []
+    for name, text in draft["sections"].items():
+        draft["sections"][name], found = facts.fix_tables(text, ctx.exp_log)
+        notes += found
+    if notes:
+        ctx.log(f"   [check] {len(notes)} table values were in the wrong place and are corrected: {'; '.join(notes[:4])}"
+                + (" ..." if len(notes) > 4 else ""))
+        ctx.state["table_fixes"] = ctx.state.get("table_fixes", 0) + len(notes)
+    return notes
+
+
 class Editor:
     def run(self, ctx, draft: dict, papers: list[dict]) -> dict:
         source = ctx.idea + "\n" + ctx.exp_log + "\n" + ctx.guidelines
         keys = {p["bibkey"] for p in papers}
         report = {"applied": [], "rejected": []}
+        correct_tables(ctx, draft)
+        added = add_equation_labels(draft)
+        if added:
+            ctx.log(f"   [edit] put the missing label on {len(added)} equation(s): {', '.join(added)}")
         for name, prompt in (("consistency", self._consistency(ctx, draft, source)),
                              ("citations", self._citations(draft, papers))):
             if not prompt:
@@ -143,10 +186,12 @@ class Editor:
         flags = [f"The number {n} ({', '.join(s)}) is not in the author's material: remove it, or correct it if it was "
                  "miscopied. Leave it if it is a correct calculation." for n, s in list(nums["unknown"].items())[:20]]
         flags += labels[:10]
+        g = facts.gains(ctx.exp_log, ctx.idea, ctx.state.get("method_name", ""))
+        flags += [f"{k}: {w}" for k, v in parts(draft).items() for w in facts.wrong_gains(v, g)][:12]
         body = "\n\n".join(f"### {k}\n{v}" for k, v in parts(draft).items())
         return f"""## AUTHOR'S MATERIAL (the only source of truth for our own work)
 {source}
-## PAPER DRAFT
+{facts.gains_block(ctx.exp_log, ctx.idea, ctx.state.get('method_name', ''))}## PAPER DRAFT
 {body}
 ## PROBLEMS FOUND BY AUTOMATIC CHECKS
 {chr(10).join('- ' + f for f in flags) or '- none'}

@@ -1,0 +1,95 @@
+{
+  "nodes": [
+    {
+      "id": "n1",
+      "label": "Input tokens",
+      "group": "input",
+      "shape": "box"
+    },
+    {
+      "id": "n2",
+      "label": "Frozen base model",
+      "group": "model",
+      "shape": "box"
+    },
+    {
+      "id": "n3",
+      "label": "Top\u20112 router",
+      "group": "module",
+      "shape": "decision"
+    },
+    {
+      "id": "n4",
+      "label": "8 low\u2011rank experts",
+      "group": "module",
+      "shape": "box"
+    },
+    {
+      "id": "n5",
+      "label": "Weighted sum",
+      "group": "module",
+      "shape": "box"
+    },
+    {
+      "id": "n6",
+      "label": "Model output",
+      "group": "output",
+      "shape": "box"
+    },
+    {
+      "id": "n7",
+      "label": "Load\u2011balancing loss",
+      "group": "loss",
+      "shape": "box"
+    }
+  ],
+  "edges": [
+    [
+      "n1",
+      "n2"
+    ],
+    [
+      "n2",
+      "n3"
+    ],
+    [
+      "n3",
+      "n4",
+      "select"
+    ],
+    [
+      "n4",
+      "n5"
+    ],
+    [
+      "n2",
+      "n5",
+      "base"
+    ],
+    [
+      "n5",
+      "n6"
+    ],
+    [
+      "n3",
+      "n7",
+      "stats"
+    ],
+    [
+      "n7",
+      "n3",
+      "bal"
+    ]
+  ],
+  "frames": [
+    {
+      "label": "Trainable part",
+      "nodes": [
+        "n3",
+        "n4",
+        "n7"
+      ]
+    }
+  ],
+  "direction": "LR"
+}

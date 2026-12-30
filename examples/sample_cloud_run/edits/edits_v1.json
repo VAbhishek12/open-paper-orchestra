@@ -1,0 +1,91 @@
+{
+  "applied": [
+    {
+      "section": "experiments",
+      "problem": "claims matched parameter budget while text says budgets are not matched",
+      "find": "Does routing rank-$r$ updates per token improve on a shared adapter at a matched parameter budget?",
+      "replace": "Does routing rank-$r$ updates per token improve on a shared adapter at a similar parameter budget?",
+      "check": "consistency"
+    },
+    {
+      "section": "experiments",
+      "problem": "claims matched budget while text says budgets are not matched",
+      "find": "Trainable-parameter fractions are 0.41\\% for LoRA, 0.43\\% for DoRA and 0.44\\% for RouteLoRA, so the comparison among the three PEFT methods is at a matched budget below 0.5\\%.",
+      "replace": "Trainable-parameter fractions are 0.41\\% for LoRA, 0.43\\% for DoRA and 0.44\\% for RouteLoRA, so the comparison among the three PEFT methods is at a similar budget below 0.5\\%.",
+      "check": "consistency"
+    },
+    {
+      "section": "experiments",
+      "problem": "states routing is most useful where tasks differ as fact though never measured",
+      "find": "The pattern is consistent with routing being most useful where the tasks differ most from one another, but we did not measure that cause; it remains a possible explanation.",
+      "replace": "One possible reason is that routing is most useful where the tasks differ most from one another, but we did not measure that cause.",
+      "check": "consistency"
+    },
+    {
+      "section": "related_work",
+      "problem": "cites Switch Transformer paper for top-k softmax gate with load-balancing term, but abstract does not mention load balancing",
+      "find": "Mixtures of experts select parameters per input \\citep{gormley2018mixtures}, and Switch Transformer pairs a top-$k$ softmax gate with a load-balancing term to keep experts active at constant compute \\citep{fedus2021switch}. We borrow both.",
+      "replace": "Mixtures of experts select parameters per input \\citep{gormley2018mixtures}, and Switch Transformer pairs a top-$k$ softmax gate with constant compute \\citep{fedus2021switch}. We borrow both.",
+      "check": "citations"
+    },
+    {
+      "section": "method",
+      "problem": "cites Rokah et al. for gated sum of expert outputs, but abstract studies MoE in vision classification",
+      "find": "\\Citet{hu2021lora} fixes the factorisation of a low-rank update added to a frozen projection; \\citet{rokah2026mixtureofexperts} fixes the form of a gated sum of expert outputs. We combine the two at the level of a single projection.",
+      "replace": "\\Citet{hu2021lora} fixes the factorisation of a low-rank update added to a frozen projection; we combine this with a gated sum of expert outputs at the level of a single projection.",
+      "check": "citations"
+    },
+    {
+      "section": "method",
+      "problem": "cites Lu et al. for normalized top-2 weighting, but abstract studies MoE ResNets on CIFAR",
+      "find": "we do not renormalise them over the selected subset, as the normalised top-2 weighting does \\citep{lu2024experts}.",
+      "replace": "we do not renormalise them over the selected subset, as some normalized top-2 weightings do.",
+      "check": "citations"
+    },
+    {
+      "section": "related_work",
+      "problem": "cites Lu et al. for expert pruning or skipping, but abstract studies MoE ResNets on CIFAR",
+      "find": "MoE layers replace whole feed-forward blocks, which is what makes expert caching, token rebatching \\citep{he2024expertflow} and expert pruning or skipping necessary \\citep{lu2024experts}.",
+      "replace": "MoE layers replace whole feed-forward blocks, which is what makes expert caching and token rebatching \\citep{he2024expertflow} and expert pruning or skipping \\citep{lu2024experts} necessary.",
+      "check": "citations"
+    },
+    {
+      "section": "method",
+      "problem": "cites Lu et al. for serving cost via scheduling or pruning experts, but abstract studies MoE ResNets on CIFAR",
+      "find": "\\Citet{he2024expertflow} and \\citet{lu2024experts} reduce serving cost by scheduling or pruning experts; we apply neither.",
+      "replace": "\\Citet{he2024expertflow} reduces serving cost by scheduling experts; we apply neither scheduling nor pruning.",
+      "check": "citations"
+    },
+    {
+      "section": "related_work",
+      "problem": "cites Rokah et al. for behavior outside language, but abstract studies MoE in vision classification",
+      "find": "Routing is now studied as a learned object, through task-dependent routing signatures \\citep{avinash2026taskconditioned}, convergence of softmax gating \\citep{nguyen2025convergence}, the role of step size \\citep{pyla2026role}, and behaviour outside language \\citep{rokah2026mixtureofexperts}.",
+      "replace": "Routing is now studied as a learned object, through task-dependent routing signatures \\citep{avinash2026taskconditioned}, convergence of softmax gating \\citep{nguyen2025convergence}, and the role of step size \\citep{pyla2026role}.",
+      "check": "citations"
+    }
+  ],
+  "rejected": [
+    {
+      "section": "conclusion",
+      "problem": "wrong Mistral margin over DoRA per automatic check",
+      "find": "and 78.9\\% on Mistral-7B, +1.4 over DoRA.",
+      "replace": "and 78.9\\% on Mistral-7B, +1.3 over DoRA.",
+      "why": "adds a number that is not in the author's material",
+      "check": "consistency"
+    },
+    {
+      "section": "abstract",
+      "problem": "claims matched parameter budget while text says budgets are not matched",
+      "find": "at a measured cost in speed.",
+      "replace": "at a measured cost in speed.",
+      "why": "no change",
+      "check": "consistency"
+    }
+  ],
+  "numbers": {
+    "found": 54,
+    "derived": 14,
+    "unknown": {}
+  },
+  "labels": []
+}

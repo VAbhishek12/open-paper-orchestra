@@ -29,7 +29,8 @@ def main(dirs, labels=None):
         q, t = m.get("quality") or {}, m.get("telemetry") or {}
         c, r, doc = q.get("citations") or {}, q.get("review") or {}, q.get("document") or {}
         rag = q.get("rag") or {}
-        writer = ((t.get("per_agent") or {}).get("writer") or {}).get("models") or ["ollama:qwen2.5:7b"]
+        writer = ((t.get("per_agent") or {}).get("writer") or {}).get("models") or (
+            ["x:several free models"] if t.get("note") else ["ollama:qwen2.5:7b"])
         tokens = (t.get("prompt_tokens", 0) + t.get("completion_tokens", 0)) if t and not t.get("partial") else None
         precisions.append(c.get("citation_precision"))
         hist = " $\\rightarrow$ ".join(f"{s:g}" for s in r.get("history") or [])

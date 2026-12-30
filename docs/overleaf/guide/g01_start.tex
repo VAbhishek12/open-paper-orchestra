@@ -35,8 +35,8 @@ questions without looking back. If you get stuck, read the section again and the
 ``I rebuilt Google's PaperOrchestra, a multi-agent system that writes research papers, using only free, open-weight models. You
 give it an idea and your experiment results. Five agents plan the paper, draw the charts, find and check real
 citations, write every section and then review and improve the draft. I added retrieval over the full text of the
-cited papers, a live dashboard, an API, an MCP server, metrics on every run, tests and free hosting. It runs end to
-end, even fully offline on a laptop.''
+cited papers, 13 conference formats, draw.io figures and a shared LaTeX editor where people and an agent finish the paper
+together. There is an API, an MCP server, metrics on every run, a test against hidden orders in papers, and free hosting.''
 \end{interview}
 
 \subsection{The project in 2 minutes}
@@ -46,7 +46,7 @@ Use this order: problem, solution, how it works, what was hard, results, what yo
 weak paper with made-up references.
 \item \textbf{Solution.} Split the job across five agents, each with one clear task, and add checks between them.
 \item \textbf{How it works.} A LangGraph graph. The outline agent makes a JSON plan. The plotting and literature
-agents run at the same time. Literature search uses free scholarly APIs and only keeps papers that really exist. RAG
+agents run at the same time. Literature search uses four free paper indexes and only keeps papers that really exist. RAG
 pulls passages from those papers. The writer drafts each section and LaTeX is compiled with automatic repair. A
 reviewer scores the draft and a refiner fixes weak parts, but a change is only kept if the score goes up.
 \item \textbf{Hard parts.} Small models break JSON and LaTeX, so I added validation, repair and retries. Free APIs

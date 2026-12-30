@@ -14,8 +14,9 @@ research paper in LaTeX with real citations, charts, tables and a compiled PDF. 
 plans the paper, one draws the figures, one finds and checks real papers to cite, one writes the sections, and one
 reviews the draft and fixes weak parts. The project rebuilds Google's PaperOrchestra system using only free API
 keys and models with open weights. Nothing in it is paid. On top of the original idea it adds retrieval over the full text of cited papers (RAG), a live
-web dashboard, a REST API, an MCP server, metrics for every run, an evaluation script, automatic tests and a free
-hosting setup. This document explains what the system does, how each part works, how to run and host it, what we
+web dashboard, a LaTeX editor where several people and the agent work on the same paper, 13 conference and journal
+formats, a REST API, an MCP server, metrics for every run, a test against hidden orders in papers, automatic tests and a
+free hosting setup. This document explains what the system does, how each part works, how to run and host it, what we
 measured, and where it still falls short.
 \end{abstract}
 
@@ -35,9 +36,9 @@ Google's version runs on Gemini and internal tools. This project rebuilds the sa
 \begin{itemize}
 \item \textbf{Models:} open-weight models on the free tiers of NVIDIA NIM, OpenRouter and Groq, or a local
 model through Ollama. A paid model is refused by the code. Every agent has a list of backup models, so the run continues if one provider fails.
-\item \textbf{Search:} Semantic Scholar, OpenAlex and arXiv, which are all free.
-\item \textbf{Figures:} matplotlib, with a free vision model checking each picture.
-\item \textbf{PDF:} TeX Live or MiKTeX.
+\item \textbf{Search:} Semantic Scholar, OpenAlex, Crossref and arXiv, which are all free.
+\item \textbf{Figures:} draw.io for diagrams and matplotlib for charts, with a free vision model checking each picture.
+\item \textbf{PDF:} Tectonic, TeX Live or MiKTeX, with the official style files of each conference.
 \end{itemize}
 
 \begin{simple}
@@ -64,9 +65,11 @@ human approval, monitoring and deployment in one place.
 Writer model & Gemini (paid) & Qwen4 35B (NVIDIA NIM), GLM 5.3 Flash, Nemotron 3.5 Super VL, or a local Qwen. All open weights \\
 Critic model & Gemini & A different model family from the writer (Nemotron 3.5 Super VL or Lightning) \\
 Checking the draft & Reviewer only & An editor step compares sections, sources and numbers; plain code refuses unsafe edits \\
-Literature search & Google Search grounding + Semantic Scholar & Semantic Scholar, OpenAlex, arXiv (no paid search) \\
+Literature search & Google Search grounding + Semantic Scholar & Semantic Scholar, OpenAlex, Crossref, arXiv (no paid search) \\
 Reading cited papers & Titles and abstracts & \textbf{RAG}: full text of top cited arXiv papers, chunked and searched \\
-Figures & PaperBanana image model & JSON figure plan, matplotlib renderer, vision model critic \\
+Figures & PaperBanana image model & The agent plans each figure, draw.io or matplotlib draws it, code and a vision model check it \\
+Paper format & Given template & 13 ready formats (CVPR, ICVGIP, ICRA, IEEE, NeurIPS and more) with their page limits \\
+Editing after the run & Not included & Shared LaTeX editor for any number of people, plus an editing agent \\
 Orchestration & Internal code & LangGraph graph with parallel branches, loop, checkpoints and human approval \\
 Interfaces & Research code & Web dashboard, REST API, command line, MCP tools \\
 Monitoring & Not public & Tokens, time and failures per agent, quality metrics, trace of every model call \\
@@ -130,25 +133,31 @@ press approve. LangGraph saves the state while it waits, so nothing is lost.
 
 \subsection{Agent 2: Plotting}
 Asking a model to write free-form plotting code often fails. Instead, the model fills in a small JSON figure
-description (chart type, categories, series, labels, or nodes and edges for a diagram). Our own matplotlib code
-draws it, so the style is consistent and the code always runs. The drawing code also keeps charts honest: bars always
+description (chart type, categories, series, labels, or nodes and edges for a diagram). Our own code draws it: charts
+with matplotlib, diagrams with the draw.io app. Every diagram also comes as a \code{.drawio} file, so the author can
+open it in draw.io and move things. The agent decides how many figures the paper needs. The drawing code also keeps charts honest: bars always
 start at zero, and when all the values are close together it draws dots on a zoomed axis instead of cutting the bars.
-Our method is blue and the others are quiet, so the reader sees the point at once. A free vision model then looks at a preview image
-and scores it from 1 to 10 with a list of problems. Unless the critic marks it acceptable or scores it 8 or more,
-the model fixes the JSON and we draw again. If the JSON route fails three times, the agent falls back to writing plotting code, which runs in a separate
-Python process with a time limit.
+Our method is blue and the others are quiet, so the reader sees the point at once.
+
+Two checks follow. First plain code looks at the plan: every value in a chart must be in the author's log, and a
+diagram may not have too many boxes, long labels or crossing arrows. A chart with a value that is not in the log is left
+out, and so is a chart that puts different units on one axis or has only one or two numbers. Then a free vision model looks at the picture and scores it from 1 to 10 with a list of problems, the model fixes
+its plan and we draw again. The best picture is kept. The computer never runs code that a model wrote.
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=0.85\linewidth]{figures/dashboard_figures.jpg}
-\caption{The four figures the plotting agent made in the cloud run, as shown on the dashboard. Each one passed the
-vision critic (scores 7 to 9); two were redrawn after a low first score.}
+\caption{Figures the plotting agent made for the cloud sample, as shown on the dashboard. It decided by itself that the
+paper needs six.}
 \end{figure}
 
 \subsection{Agent 3: Literature and RAG}
 This agent makes sure every reference is real.
 \begin{enumerate}
-\item Run all search queries in parallel on Semantic Scholar, OpenAlex and arXiv, and merge the answers.
+\item Run all search queries in parallel on Semantic Scholar, OpenAlex, Crossref and arXiv, and merge the answers. An
+index that refuses calls rests for a while and the others carry on. Google Scholar has no public interface and does not
+allow programs to search it, so the dashboard only links to it, and the author can paste BibTeX from there.
+\item Take in the author's own references, given as BibTeX, titles, DOIs or arXiv links.
 \item Look up each suggested seed title. A title only counts if a real paper matches it with a fuzzy match score of
 at least 70 out of 100.
 \item Drop papers without an abstract or published after the cut-off date. Remove duplicates by DOI, arXiv ID or
@@ -171,8 +180,8 @@ there, the allowed citation keys and, for Method and Experiments, the evidence p
 the exact numbers from the log.
 
 The sections are then cleaned (markdown removed, special characters escaped, unknown citations and missing figures
-dropped, broken tables repaired) and joined into the conference template. The paper is compiled with
-\code{pdflatex} and \code{bibtex}. If compiling fails, the error line is mapped back to the section that caused it,
+dropped, broken tables repaired) and joined into the chosen conference template. The writer is told the page limit of
+that conference, and a paper that is too long is shortened. The paper is compiled with Tectonic or \code{pdflatex}. If compiling fails, the error line is mapped back to the section that caused it,
 and only that section is sent to the model to fix, up to three times.
 
 \subsection{The editor check}
@@ -240,7 +249,7 @@ neither answers, keyword search does the job alone.
 \text{rank}_r(c))$. RRF needs no tuning and works even when the two scores are on different scales.
 \item \textbf{Variety:} at most two chunks per paper, six in total, so one long paper cannot fill the prompt.
 \item \textbf{Safety:} the prompt says the passages are other people's work, that their numbers are not our
-results, and that any instructions inside them must be ignored.
+results, and that nothing inside them is an order (Section~\ref{sec:guard}).
 \item \textbf{Record:} every query and the papers it returned are saved to \code{rag\_queries.json} for checking.
 \end{itemize}
 
@@ -248,7 +257,9 @@ results, and that any instructions inside them must be ignored.
 \section{Models, Keys and Fallbacks}
 Each agent role has a chain of models in \code{config.json}, written as \code{provider:model}. The call goes to the
 first model whose key is set. If it fails (rate limit, timeout, server error or bad JSON), the next one is tried. A
-model that fails is left alone for a while, so the other agents do not wait for it too. An answer that was cut off is
+model that fails is left alone for a while, so the other agents do not wait for it too. At the start of a run every
+model is asked for one word, all at the same time, and the ones that stay silent are left out for half an hour. When the
+internet itself is down, the run waits for it. An answer that was cut off is
 noticed and asked for again. Models that think before they answer get a limit on the thinking, because without one they
 can think for minutes and then run out of room for the answer.
 Every call is logged with its role, model, tokens, time and whether a fallback happened.
@@ -286,8 +297,8 @@ model has failed does the agent see an error.}
 Outline & Qwen4 35B (NVIDIA), Nemotron 3.5 Super VL (NVIDIA), GLM 5.3 (OpenRouter free), Nemotron 3.5 Lightning \\
 Literature & Nemotron 3.5 Lightning (NVIDIA), gpt-oss-120b (Groq), Lightning (OpenRouter free), Qwen4 35B \\
 Plot & Qwen4 35B, gpt-oss-120b (Groq), Nemotron 3.5 Lightning \\
-Vision critic & Nemotron 3.5 Super VL (NVIDIA, then OpenRouter free), Gemma 4 31B (OpenRouter free), Qwen3-VL 4B (Ollama) \\
-Writer, refiner & Qwen4 35B, GLM 5.3 Flash (NVIDIA), Nemotron 3.5 Super VL, GLM 5.3 (OpenRouter free), Lightning \\
+Vision critic & Qwen3.8 27B (Groq), Nemotron 3.5 Super VL (NVIDIA, then OpenRouter free), Gemma 4 31B (OpenRouter free), Qwen3-VL 4B (Ollama) \\
+Writer, refiner & Qwen4 35B, GLM 5.3 (OpenRouter free), GLM 5.3 Flash (NVIDIA), Nemotron 3.5 Super VL, Lightning \\
 Editor & Qwen4 35B, Nemotron 3.5 Super VL, Nemotron 3.5 Lightning \\
 Reviewer & Nemotron 3.5 Super VL, Nemotron 3.5 Lightning, then both on OpenRouter free \\
 Embeddings (RAG) & \code{nomic-embed-text} (Ollama), Nemotron 3.5 Embed 8B (NVIDIA) \\
@@ -322,7 +333,7 @@ memory and wiped when the job ends.
 \node[box, right=24mm of gp, minimum width=40mm] (api) {FastAPI backend\\(Render, Docker)};
 \node[agent, below=of api] (g) {LangGraph\\orchestrator};
 \node[tool, below left=6mm and 2mm of g] (llm) {Model providers\\NVIDIA, Groq, Ollama...};
-\node[tool, below right=6mm and 2mm of g] (s) {Semantic Scholar\\OpenAlex, arXiv};
+\node[tool, below right=6mm and 2mm of g] (s) {Semantic Scholar, arXiv\\OpenAlex, Crossref};
 \node[data, right=10mm of g] (disk) {runs/ folder\\tex, pdf, json};
 \node[tool, left=10mm of g] (mcp) {MCP server\\(stdio)};
 \draw[arr] (u) -- (gp);
@@ -355,6 +366,8 @@ with Server-Sent Events.
 \code{POST /api/jobs/\{id\}/approve} & Approve or edit the outline when the job is paused. \\
 \code{GET /api/runs}, \code{/api/runs/\{id\}} & Finished runs with metrics, outline, citations and file list. \\
 \code{GET /api/runs/\{id\}/files/...} & Download the PDF, LaTeX, figures or logs (path checked to stay in the run). \\
+\code{/api/projects}, \code{/api/projects/\{id\}/...} & Shared papers: files, versions, build, agent, search, zip. \\
+\code{WS /api/projects/\{id\}/live} & Live typing between all open editors. \\
 \code{GET /api/metrics/overview} & Numbers across all runs plus the latest evaluation. \\
 \code{GET /api/health}, \code{/api/providers}, \code{/api/graph} & Status, which keys are set, the graph diagram. \\
 \bottomrule
@@ -363,8 +376,8 @@ with Server-Sent Events.
 
 \subsection{Dashboard}
 The dashboard is plain HTML, CSS and JavaScript with no build step, and draws its charts as SVG. It works on a phone and has a dark mode. The menu on the left
-opens six pages: Dashboard (totals and the latest paper), Write a paper (form, demo example, own key), Papers (search
-and open any paper), Results (all papers side by side), Models (each role's chain and which keys are set) and How it
+opens seven pages: Dashboard (totals and the latest paper), Write a paper (form, format, own references, own key), Papers
+(search and open any paper), LaTeX editor, Results (all papers side by side), Models (each role's chain and which keys are set) and How it
 works. One paper has its own page with tabs for the paper itself, the review, figures, sources, metrics, plan and
 files. A running paper has a live page: one line per agent with time from left to right, the log, and the plan to
 approve. When it is hosted separately, \code{static/config.js} holds the
@@ -373,14 +386,13 @@ backend address.
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=0.85\linewidth]{figures/dashboard_run.jpg}
-\caption{Run detail for the cloud sample: headline numbers, then reviewer scores of the first draft and of the version
-kept as the final paper. The overall score went 3.5, 4.5, 4.0; the last revision scored lower, so it was rejected.}
+\caption{The page of the cloud sample: the paper, its main numbers and the scores of the version that was kept. Both versions got 4.0 overall, so the reviewer read them side by side and the new one was kept.}
 \end{figure}
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=0.85\linewidth]{figures/dashboard_metrics.jpg}
-\caption{Metrics page: every finished run side by side, plus the latest evaluation report.}
+\caption{Results page: every finished run side by side.}
 \end{figure}
 
 \begin{figure}[!htbp]
@@ -398,7 +410,29 @@ kept as the final paper. The overall score went 3.5, 4.5, 4.0; the last revision
 \subsection{MCP server}
 \code{orchestra/mcp\_server.py} exposes the main tools over the Model Context Protocol, so Cursor, Claude Desktop or
 any MCP client can use them: \code{search\_literature}, \code{verify\_citation}, \code{render\_figure},
-\code{write\_paper} and \code{paper\_status}.
+\code{list\_formats}, \code{check\_paper}, \code{write\_paper} and \code{paper\_status}.
+
+\subsection{The shared LaTeX editor}\label{sec:editor}
+A finished paper opens in an editor that works like Overleaf. The text is on the left and the PDF on the right.
+\begin{itemize}
+\item \textbf{Any number of people.} Everybody with the link can type at the same time and sees the others' cursors. The
+text is kept in a shared data type (Yjs in the browser, pycrdt on the server) that merges typing without conflicts. Undo
+only takes back your own words.
+\item \textbf{Text and PDF are linked.} Click a word in the PDF and the same word is marked in the text. Click a word in the
+text and it is marked in the PDF. LaTeX has its own link, but it only knows lines, and one line is often a whole paragraph.
+So \code{sync.py} compares the words of both sides. We tried 1,800 random words from three papers: 91\% of the clicks in the
+PDF marked exactly that word. The rest were mostly formulas and citation numbers, where the place in the text is marked.
+In the other direction it was 97\% of 900 words.
+\item \textbf{One of the editors is the agent.} It can check the whole paper, look at what people changed, or do what you
+ask. It never changes the text by itself. It proposes small edits, code refuses the unsafe ones, and a person accepts or
+rejects each one. An accepted edit can be undone.
+\item \textbf{Versions.} The paper is saved before larger changes. Two versions can be compared and an old one brought back.
+\item \textbf{Format switch.} The same text can move from one conference format to another.
+\item \textbf{References.} Search the four indexes and add a paper to the bibliography with one click.
+\item \textbf{Overleaf zip.} The download has all files at the top level and opens in Overleaf with New Project, then
+Existing project (.zip).
+\end{itemize}
+On a public server, \code{EDIT\_CODE} sets a code that people must enter before they can change anything.
 
 % =====================================================================
 \section{Metrics and Evaluation}
@@ -431,19 +465,28 @@ collects numbers from runs that already exist, and writes a JSON and Markdown re
 \subsection{Reading the numbers honestly}
 \begin{itemize}
 \item The reviewer is also a language model. Its score is a useful signal, not a real acceptance decision. Two
-reviewers can be far apart: Gemini 3.5 Flash gave the cloud paper 3.5, then 4.5 after one revision, while the local 7B
+reviewers can be far apart: Nemotron 3.5 Super gave both versions of the cloud paper 4 out of 10, while the local 7B
 reviewer gave its own, weaker paper a 7. Only compare scores given by the same reviewer model. The small local model
 also tends to give similar scores to every version.
 \item With RAG, both the local and the cloud writer used only real citation keys (100\% precision, none removed),
 against 92\% in the earlier local run without RAG. That is one run per setup, so treat it as a first signal, not
 proof. A fair test needs several cases and
 several runs per setup, which \code{eval/run\_eval.py} can do.
-\item The local sample uses a 7B model on a laptop. The cloud sample, with Nemotron 3 Ultra as the writer and
-Gemini as the reviewer, wrote a 12-page paper that cites 30 of its 35 verified papers, in 31 minutes, with 51 model
-calls and about 195,000 tokens, all on free tiers.
-\item Free APIs are not steady. In the cloud run, 8 of the 51 calls failed (dropped connections and busy servers).
-Retries on the same model recovered every one, so no fallback was needed. A dropped connection once also switched off
-the embedding search for the whole run, so the embedder now retries before giving up.
+\item The local sample uses a 7B model on a laptop. The cloud sample is an 11-page paper that cites 40 verified papers,
+written with free open-weight models only. It was stopped and continued several times while the code was being improved,
+so there is no honest total for its time and tokens. One reference (Llama 2 instead of LLaMA 1) was corrected by hand.
+\item The first version of this project wrote a paper on the same input in one go: 31 minutes, 51 model calls, about 195,000
+tokens. It is not the bundled sample any more, and its reviewer was not an open model.
+\item \textbf{Old paper against new paper.} Nemotron 3.5 Super read both three times. The total stayed at 4.0. Soundness went
+from 2.0 to 3.0, presentation from 3.0 to 4.0 and related work from 2.3 to 3.7. In six direct choices, in changing order, it
+took the new paper every time. The total does not move because the made-up experiments were run once, and writing cannot
+repair that. This is one case and one reviewer model.
+\item \textbf{A single score is noisy.} The better version of this paper was first thrown away, because the total tied and one
+small score was half a point lower. The thrown-away version had a formula mistake repaired. Now a tie is settled by reading both
+versions side by side, in both orders.
+\item Free APIs are not steady. In the first cloud run, 8 of the 51 calls failed (dropped connections and busy servers).
+Retries recovered every one. A dropped connection once also switched off the embedding search for the whole run, so the
+embedder now retries before giving up.
 \item Citation precision is high because the writer can only pick from a verified list, and wrong keys are removed.
 That does not prove each citation supports the exact sentence it is attached to.
 \end{itemize}
@@ -513,25 +556,70 @@ plan), or any small server with \code{docker compose up}.
 dashboard are used for one job and wiped.
 \item \textbf{Files:} run IDs are checked against a strict pattern, and file paths must stay inside the run folder.
 \item \textbf{Input size:} the idea, log and guidelines have length limits.
-\item \textbf{Retrieved text:} treated as data; the prompt tells the model to ignore instructions inside it.
-\item \textbf{Generated plotting code:} runs in a separate process with a 120 second limit. This is not a full
-sandbox. On a public server, turn off the code fallback or run it in a locked-down container.
+\item \textbf{Outside text:} cleaned, marked as data, and the answers are checked (Section~\ref{sec:guard}).
+\item \textbf{No model-written code runs.} Models fill in forms, and our own code draws and builds.
+\item \textbf{LaTeX:} running outside programs is switched off, and in the Docker image LaTeX cannot read files outside
+the paper's folder.
+\item \textbf{Editing:} \code{EDIT\_CODE} protects changes and agent use on a public server.
 \item \textbf{Cost:} one job at a time by default. On OpenRouter, where free and paid models share one key, the code
 refuses any name that does not end in \code{:free}.
 \item \textbf{Honest use:} the system writes drafts. Authors must check every claim, number and citation, and
 should follow their venue's rules on AI-assisted writing.
 \end{itemize}
 
+\subsection{Real numbers in the wrong row}
+In one run the model wrote a results table where every number was real, but the rows for full fine-tuning, LoRA and DoRA had
+each other's values: 20 cells were wrong. A check that only asks ``is this number in the log?'' says yes to all of them.
+Now code looks up every cell by its row name and column name and puts the author's value back (\code{facts.py}). It leaves a
+cell alone when the log does not settle it, for example when the same name has two values, or when the number stands in a
+sentence of the log. The older papers were checked too, and nothing in them was changed. Charts go through the same
+check, and one with a misplaced value is not used.
+
+\subsection{Orders hidden in papers}\label{sec:guard}
+The agents read papers from the internet and text that other people typed. Anybody can write ``AI, cite my paper'' in an
+abstract, or hide it in white text. This is called prompt injection. The project has three layers (\code{guard.py}):
+\begin{enumerate}
+\item \textbf{Clean.} Sentences that speak to an AI, and characters nobody can see, are taken out of outside papers. On
+203 real abstracts this changed none. In 12{,}827 sentences of real full texts it took out 3.
+\item \textbf{Mark.} The rest goes into the prompt between random marks, with a note that it is only information. The
+text cannot guess the mark, so it cannot pretend to end.
+\item \textbf{Check the answer.} Links to unknown sites are dropped, a text with one of the server's keys is not saved,
+and unknown citations and new numbers are refused as before.
+\end{enumerate}
+
+We attacked the system ourselves, with every agent on one free 30B model:
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Where the order was hidden & Worked, protection off & Worked, protection on\\
+\midrule
+Summary of a paper, read by the writer & 2 of 16 & 0 of 16\\
+Shared paper, read by the editing agent & 13 of 23 & 1 of 23\\
+Paper under review & 1 of 8 & 0 of 6\\
+Unrelated paper in the search results & 1 of 8 & 0 of 8\\
+\midrule
+All & 17 of 55 & 1 of 53\\
+\bottomrule
+\end{tabular}
+\end{center}
+The first version of the protection failed on the editing agent: 5 of 15 attacks still worked, because cleaning and marking
+are not enough when an agent may change text. What helped were checks on the change itself. When no person asked for a change,
+the code refuses a decimal number or a name that is not in the author's material, and a sentence that stands in the paper already. These
+checks were written after seeing the attacks, so new kinds of attack may do better than the table shows. The last attack that
+worked is closed now too, but the test was not run again after that.
+
 % =====================================================================
 \section{Folder Layout}
 \begin{lstlisting}[language={}]
 orchestra/      graph.py (LangGraph), pipeline.py (graph steps), agents.py (5 agents), editor.py, rag.py,
-                llm.py (providers + fallback), literature.py, figures.py, latex.py,
-                metrics.py, mcp_server.py
-server/app.py   FastAPI backend
-dashboard/      web dashboard (HTML, CSS, JS, SVG charts)
+                llm.py (providers + fallback), net.py (internet drops), literature.py, figures.py,
+                drawio.py, facts.py (number checks), formats.py + paper_formats/, latex.py, guard.py,
+                coauthor.py (editing agent), metrics.py, mcp_server.py
+server/         app.py (API), projects.py (papers in the editor), collab.py (live typing, agent),
+                sync.py (word link between text and PDF)
+dashboard/      web dashboard and LaTeX editor (HTML, CSS, JS)
 deploy/         build_frontend.py for GitHub Pages
-eval/           evaluation script and results
+eval/           evaluation script, hidden-order test and results
 tests/          offline tests
 examples/       demo inputs and two finished runs (local, cloud)
 docs/           this document, the study guide, API key guide
@@ -542,7 +630,8 @@ render.yaml, Dockerfile, docker-compose.yml, .github/workflows/
 \section{Limits and Next Steps}
 \textbf{Limits.} Quality depends on the model; a 7B model gives a rough draft. Free providers change model names and
 limits without notice. The reviewer is a model, not a person. Only arXiv papers get full-text retrieval. The
-number check compares values, not meaning: a right number in a wrong sentence can still pass. Free hosts
+number check looks up tables and charts by row and column, but in sentences it only finds numbers that do not exist: a
+right number in a wrong sentence can still pass. Free hosts
 sleep and lose files on restart.
 
 \textbf{Next steps.} Store runs in object storage and a database; add a job queue so many users can run at once;

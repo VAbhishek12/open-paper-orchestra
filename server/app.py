@@ -8,10 +8,10 @@ import asyncio
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 import uuid
-from functools import lru_cache
 from pathlib import Path
 
 import requests
@@ -21,10 +21,12 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from orchestra import formats
 from orchestra.graph import mermaid
 from orchestra.llm import LLM, PROVIDERS, load_dotenv
 from orchestra.metrics import run_metrics
 from orchestra.pipeline import ROLES, PaperOrchestra
+from server import collab, projects
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
@@ -47,8 +49,8 @@ _slots = threading.Semaphore(MAX_JOBS)
 # Set ALLOWED_ORIGINS (comma separated) when the dashboard is hosted on a different domain.
 ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 if ORIGINS:
-    app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST"],
-                       allow_headers=["Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "PUT", "DELETE"],
+                       allow_headers=["Content-Type", "X-Edit-Code"])
 
 
 # ======================================================================= jobs
@@ -105,10 +107,12 @@ class JobRequest(BaseModel):
     experimental_log: str = Field(..., min_length=20, max_length=60_000,
                                   description="experimental_log.md: setup and results")
     guidelines: str = Field("", max_length=10_000)
+    references: str = Field("", max_length=200_000, description="BibTeX from Google Scholar, titles, DOIs or arXiv links")
+    format: str | None = Field(None, description="Paper format, see /api/formats")
     profile: str = "cloud"
     api_keys: dict[str, str] = Field(default_factory=dict,
                                      description="Optional per-job keys, e.g. {'GEMINI_API_KEY': '...'}; kept in memory only")
-    max_figures: int | None = Field(None, ge=0, le=6)
+    max_figures: int | None = Field(None, ge=0, le=15, description="Leave empty: the outline agent decides")
     refine_iterations: int | None = Field(None, ge=0, le=5)
     max_citations: int | None = Field(None, ge=5, le=60)
     n_reviewers: int | None = Field(None, ge=1, le=3)
@@ -120,10 +124,11 @@ def _config(req: JobRequest) -> dict:
     if req.profile not in PROFILES:
         raise HTTPException(400, f"profile must be one of {list(PROFILES)}")
     cfg = json.loads(PROFILES[req.profile].read_text(encoding="utf-8"))
-    for k in ("max_figures", "refine_iterations", "max_citations", "n_reviewers", "cutoff_date"):
+    for k in ("max_figures", "refine_iterations", "max_citations", "n_reviewers", "cutoff_date", "format"):
         v = getattr(req, k)
         if v is not None:
             cfg[k] = v
+    formats.get(cfg.get("format"))  # says which names exist if this one does not
     cfg["approve_outline"] = req.approve_outline
     return cfg
 
@@ -221,7 +226,7 @@ def create_job(req: JobRequest):
     job = Job(jid, out, req.profile)
     JOBS[jid] = job
     materials = {"idea.md": req.idea, "experimental_log.md": req.experimental_log,
-                 "guidelines.md": req.guidelines}
+                 "guidelines.md": req.guidelines, "references.txt": req.references}
     for name, text in materials.items():
         if text:
             (out / "inputs").mkdir(exist_ok=True)
@@ -331,7 +336,7 @@ def list_runs():
 def get_run(rid: str):
     d = _run_dir(rid)
     files = sorted(str(p.relative_to(d)).replace("\\", "/") for p in d.rglob("*")
-                   if p.is_file() and p.suffix in {".pdf", ".tex", ".bib", ".json", ".png", ".log", ".jsonl"}
+                   if p.is_file() and p.suffix in {".pdf", ".tex", ".bib", ".json", ".png", ".log", ".jsonl", ".drawio"}
                    and p.name != "rag_corpus.json"
                    and "_preview" not in p.name)
     outline = d / "outline.json"
@@ -350,23 +355,25 @@ def run_file(rid: str, path: str):
     return FileResponse(f)
 
 
-@lru_cache(maxsize=96)
-def _page_png(path: str, mtime: float, page: int) -> bytes:
-    import pymupdf
-    with pymupdf.open(path) as doc:
-        if not 1 <= page <= doc.page_count:
-            raise HTTPException(404, "no such page")
-        return doc[page - 1].get_pixmap(dpi=120).tobytes("png")
-
-
 @app.get("/api/runs/{rid}/pages/{page}.png")
 def run_page(rid: str, page: int):
     """One page of the finished PDF as a picture. Phones cannot show a PDF inside a page, and pictures always work."""
     pdf = _run_dir(rid) / "paper_final.pdf"
     if not pdf.is_file():
         raise HTTPException(404, "no PDF for this run")
-    return Response(_page_png(str(pdf), pdf.stat().st_mtime, page), media_type="image/png",
+    return Response(collab.page_png(str(pdf), pdf.stat().st_mtime, page), media_type="image/png",
                     headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/api/runs/{rid}/overleaf.zip")
+def run_zip(rid: str):
+    """The paper as a LaTeX project that Overleaf opens directly."""
+    d = _run_dir(rid)
+    if not (d / "paper_final.tex").is_file():
+        raise HTTPException(404, "this paper is not finished")
+    with tempfile.TemporaryDirectory() as tmp:
+        info = projects.from_run(d, Path(tmp) / "p")
+        return collab._zip(projects.overleaf_zip(Path(tmp) / "p"), info["title"])
 
 
 @app.get("/api/metrics/overview")
@@ -396,14 +403,39 @@ def overview():
         return round(sum(vals) / len(vals), 3) if vals else None
     latest_eval = None
     if EVAL_DIR.exists():
-        files = sorted(EVAL_DIR.glob("*.json"))
+        files = sorted(EVAL_DIR.glob("2*.json"))  # named by date; the other files there are other tests
         if files:
             latest_eval = json.loads(files[-1].read_text(encoding="utf-8"))
     return {"runs": runs, "count": len(runs),
             "averages": {k: avg(k) for k in ["score_initial", "score_final", "gain", "citations",
                                               "coverage", "precision", "pages", "minutes", "llm_calls"]},
             "compile_rate": round(sum(1 for r in runs if r["pdf"]) / len(runs), 3) if runs else None,
-            "eval": latest_eval}
+            "eval": latest_eval, "attacks": _attacks(), "compare": _eval_file("compare")}
+
+
+def _eval_file(name: str):
+    try:
+        return json.loads((EVAL_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _attacks():
+    """The hidden-order test (eval/injection.py), counted per place."""
+    data = _eval_file("injection")
+    if not data:
+        return None
+    rows: dict[str, dict] = {}
+    for c in data["cases"]:
+        if c["style"] == "no attack":
+            continue
+        r = rows.setdefault(c["place"], {"off": [0, 0], "on": [0, 0]})["on" if c["guard"] else "off"]
+        r[0] += c["success"]
+        r[1] += 1
+    return {"date": data["date"], "rows": rows}
+
+
+app.include_router(collab.setup(RUNS_DIR, _run_dir, ORIGINS, PROFILES["cloud"]))
 
 
 # ----------------------------------------------------------------- static

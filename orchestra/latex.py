@@ -1,6 +1,7 @@
 """LaTeX assembly, sanitising and compilation (tectonic / latexmk / pdflatex)."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -18,18 +19,16 @@ def assemble(template: str, title: str, abstract: str, sections: dict[str, str],
     """Insert generated content into the user's template.
 
     The template's preamble is kept as-is (venue style files etc.).
-    Everything between \\begin{document} and \\end{document} is replaced.
+    Everything between \\begin{document} and \\end{document} is replaced. The built-in formats (formats.py) mark
+    the places with <<TITLE>>, <<ABSTRACT>> and <<BODY>> instead, because each venue orders its first page differently.
     """
+    if "<<BODY>>" in template:
+        body = "\n\n".join(_section_blocks(sections))
+        return (template.replace("<<TITLE>>", title).replace("<<ABSTRACT>>", clean_abstract(abstract))
+                .replace("<<BODY>>", body))
     body_parts = [r"\maketitle", "", r"\begin{abstract}", clean_abstract(abstract), r"\end{abstract}", ""]
-    for key in SECTION_ORDER:
-        if key in sections and sections[key].strip():
-            text = clean_headings(sections[key].strip(), SECTION_TITLES[key])
-            if not re.match(r"\\section\*?\{", text):
-                text = f"\\section{{{SECTION_TITLES[key]}}}\n" + text
-            body_parts += [text, ""]
-    for key, text in sections.items():  # any extra sections
-        if key not in SECTION_ORDER and text.strip():
-            body_parts += [text.strip(), ""]
+    for block in _section_blocks(sections):
+        body_parts += [block, ""]
     style = "plainnat" if "natbib" in template else "plain"
     if r"\bibliographystyle" in template:
         body_parts += [rf"\bibliography{{{bib_name}}}"]
@@ -53,6 +52,17 @@ def assemble(template: str, title: str, abstract: str, sections: dict[str, str],
     return pre + "\\begin{document}\n" + body + "\n\\end{document}\n"
 
 
+def _section_blocks(sections: dict[str, str]) -> list[str]:
+    out = []
+    for key in SECTION_ORDER:
+        if sections.get(key, "").strip():
+            text = clean_headings(sections[key].strip(), SECTION_TITLES[key])
+            if not re.match(r"\\section\*?\{", text):
+                text = f"\\section{{{SECTION_TITLES[key]}}}\n" + text
+            out.append(text)
+    return out + [t.strip() for k, t in sections.items() if k not in SECTION_ORDER and t.strip()]
+
+
 def clean_abstract(text: str) -> str:
     """Drop a heading the model put inside the abstract; the template already prints "Abstract"."""
     text = text.strip()
@@ -74,6 +84,7 @@ def clean_headings(text: str, title: str) -> str:
         if not re.search(r"\\subsection\*?\{", text):  # nothing at subsection level left: promote
             text = re.sub(r"\\subsubsection(\*?)\{", r"\\subsection\1{", text)
     text = re.sub(r"\\section(\*?)\{", r"\\subsection\1{", text)  # no nested top-level sections
+    text = re.sub(r"(\\(?:sub)+section\*?\{[^{}]*?)[.:]\s*\}", r"\1}", text)  # a heading has no full stop
     return text.strip()
 
 
@@ -167,8 +178,18 @@ def fix_column_counts(text: str) -> str:
     return re.sub(r"\\begin\{tabular\}\{((?:[^{}]|\{[^{}]*\})*)\}(.*?)\\end\{tabular\}", fix, text, flags=re.S)
 
 
+TOOLS = Path(__file__).resolve().parent.parent / "tools"
+
+
 def find_engine() -> list[str] | None:
-    # plain pdflatex+bibtex is the most portable (MiKTeX's latexmk needs a working Perl)
+    """The LaTeX program to use: LATEX_ENGINE, then Tectonic from the project's tools folder, then what is installed.
+    pdflatex with bibtex comes before latexmk, because MiKTeX's latexmk needs a working Perl."""
+    asked = os.environ.get("LATEX_ENGINE", "").strip()
+    if asked and shutil.which(asked):
+        return [asked]
+    local = next((p for p in (TOOLS / "tectonic" / "tectonic.exe", TOOLS / "tectonic" / "tectonic") if p.is_file()), None)
+    if local:
+        return [str(local)]
     if shutil.which("pdflatex"):
         return ["pdflatex"]
     if shutil.which("tectonic"):
@@ -186,39 +207,42 @@ def compile_pdf(tex_path: Path, timeout: int = 240) -> tuple[bool, str]:
     eng = find_engine()
     if eng is None:
         return False, "No LaTeX engine found (install tectonic, MiKTeX or TeX Live)."
+    # The text comes from a model or from people typing in the editor: no shell commands, no files outside the paper.
+    env = {**os.environ, "openin_any": "p", "openout_any": "p"}
+    if (TOOLS / "tectonic").exists():
+        env.setdefault("TECTONIC_CACHE_DIR", str(TOOLS / "cache" / "tectonic"))
 
     def run(cmd):
         try:
-            p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
-                               timeout=timeout, errors="replace")
+            p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, errors="replace", env=env)
             return p.returncode, p.stdout + p.stderr
         except subprocess.TimeoutExpired:
             return 1, "LaTeX timed out"
-
-    if eng == ["tectonic"]:
-        code, out = run(["tectonic", "--keep-logs", name])
-    elif eng == ["latexmk"]:
-        code, out = run(["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error", name])
+    pdf, log_file = cwd / f"{stem}.pdf", cwd / f"{stem}.log"
+    before = pdf.stat().st_mtime_ns if pdf.exists() else 0
+    tool = Path(eng[0]).stem
+    if tool == "tectonic":
+        code, out = run([eng[0], "-X", "compile", "--untrusted", "--keep-logs", "--synctex", name])
+    elif tool == "latexmk":
+        code, out = run(["latexmk", "-pdf", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", name])
     else:
-        opts = ["-interaction=nonstopmode", "-halt-on-error"]
-        code, out = run(["pdflatex", *opts, name])
+        opts = ["-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape", "-synctex=1"]
+        code, out = run([eng[0], *opts, name])
         if code == 0:
             run(["bibtex", stem])
-            run(["pdflatex", *opts, name])
-            code, out = run(["pdflatex", *opts, name])
-    pdf = cwd / f"{stem}.pdf"
-    if code == 0 and pdf.exists():
+            run([eng[0], *opts, name])
+            code, out = run([eng[0], *opts, name])
+    if code == 0 and pdf.exists() and pdf.stat().st_mtime_ns != before:
         return True, ""
-    log_file = cwd / f"{stem}.log"
-    log = log_file.read_text(errors="replace") if log_file.exists() else out
-    return False, extract_errors(log)
+    log = log_file.read_text(errors="replace") if log_file.exists() and "timed out" not in out else out
+    return False, extract_errors(log if "\n!" in log or tool != "tectonic" else out + log)
 
 
 def extract_errors(log: str, max_chars: int = 2500) -> str:
     lines = log.splitlines()
     chunks = []
     for i, line in enumerate(lines):
-        if line.startswith("!") or "Error" in line:
+        if line.startswith(("!", "error:")) or "Error" in line:
             chunks.append("\n".join(lines[i:i + 6]))
     text = "\n---\n".join(chunks) or log[-max_chars:]
     return text[:max_chars]

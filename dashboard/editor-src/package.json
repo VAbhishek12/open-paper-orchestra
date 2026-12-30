@@ -1,0 +1,12 @@
+{
+  "name": "paper-editor",
+  "private": true,
+  "description": "Builds ../editor.js: CodeMirror 6 (editor window) and Yjs (live typing) in one file. Run: npm install && npm run build",
+  "scripts": { "build": "esbuild editor.js --bundle --minify --format=iife --global-name=PaperEditor --outfile=../editor.js --legal-comments=none" },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6", "@codemirror/language": "^6", "@codemirror/legacy-modes": "^6", "@codemirror/lint": "^6",
+    "@codemirror/search": "^6", "@codemirror/state": "^6", "@codemirror/view": "^6", "@lezer/highlight": "^1", "codemirror": "^6",
+    "y-codemirror.next": "^0.3", "y-protocols": "^1", "yjs": "^13"
+  },
+  "devDependencies": { "esbuild": "^0.28" }
+}

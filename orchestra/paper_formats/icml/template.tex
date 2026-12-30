@@ -1,0 +1,33 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}  % needed for bold and small capitals with the Times font
+\usepackage{microtype}
+\usepackage{subcaption}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{adjustbox}
+\usepackage{hyperref}
+\usepackage{icml2026}  % for the final version use: \usepackage[accepted]{icml2026}
+\icmltitlerunning{<<TITLE>>}
+\begin{document}
+\twocolumn[
+  \icmltitle{<<TITLE>>}
+  \begin{icmlauthorlist}
+    \icmlauthor{Anonymous Author}{org}
+  \end{icmlauthorlist}
+  \icmlaffiliation{org}{Organisation, City, Country}
+  \icmlcorrespondingauthor{Anonymous Author}{email@example.com}
+  \icmlkeywords{Machine Learning}
+  \vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+\begin{abstract}
+<<ABSTRACT>>
+\end{abstract}
+
+<<BODY>>
+
+\bibliography{references}
+\bibliographystyle{icml2026}
+\end{document}

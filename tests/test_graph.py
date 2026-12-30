@@ -135,3 +135,27 @@ def test_older_version_is_scored_again_when_the_reviewer_changes(orch):
     final = json.loads((o.ctx.out / "draft_final.json").read_text(encoding="utf-8"))
     assert "revised" not in final["sections"]["method"]  # 6 < 7 from the same model, so v0 is kept
     assert (o.ctx.out / "edits" / "edits_v0.json").exists()
+
+
+@pytest.mark.parametrize("wins", [True, False])
+def test_equal_total_is_settled_side_by_side(orch, monkeypatch, wins):
+    o = orch([5.0, 5.0], {"refine_iterations": 1})
+    monkeypatch.setattr(type(o.refiner), "accept", staticmethod(lambda old, new: False), raising=False)
+    monkeypatch.setattr(type(o.refiner), "wins_side_by_side", staticmethod(lambda ctx, old, new: wins), raising=False)
+    o.run()
+    log = "\n".join(json.dumps(e) for e in o.tracker.events) if hasattr(o.tracker, "events") else ""
+    s = json.loads((o.ctx.out / "summary.json").read_text())
+    assert ("reverted" in s["stop_reason"]) is not wins, log
+
+
+def test_side_by_side_needs_both_orders():
+    from types import SimpleNamespace
+
+    from orchestra.agents import ContentRefinementAgent
+
+    def ctx(*answers):
+        left = iter(answers)
+        return SimpleNamespace(exp_log="", log=print, llms={"reviewer": SimpleNamespace(
+            chat_json=lambda *a, **k: {"better": next(left)})})
+    assert ContentRefinementAgent.wins_side_by_side(ctx("two", "one"), "old", "new")
+    assert not ContentRefinementAgent.wins_side_by_side(ctx("two", "two"), "old", "new")  # it only likes the second place

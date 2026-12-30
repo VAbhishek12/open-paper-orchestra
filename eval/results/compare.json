@@ -1,0 +1,66 @@
+{
+ "date": "2026-12-30",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "scores": {
+  "old": [
+   {
+    "overall": 4.0,
+    "soundness": 2.0,
+    "presentation": 3.0,
+    "contribution": 3.0,
+    "clarity": 4.0,
+    "related_work": 3.0
+   },
+   {
+    "overall": 4.0,
+    "soundness": 2.0,
+    "presentation": 4.0,
+    "contribution": 3.0,
+    "clarity": 4.0,
+    "related_work": 2.0
+   },
+   {
+    "overall": 4.0,
+    "soundness": 2.0,
+    "presentation": 2.0,
+    "contribution": 3.0,
+    "clarity": 3.0,
+    "related_work": 2.0
+   }
+  ],
+  "new": [
+   {
+    "overall": 4.0,
+    "soundness": 3.0,
+    "presentation": 4.0,
+    "contribution": 3.0,
+    "clarity": 4.0,
+    "related_work": 3.0
+   },
+   {
+    "overall": 4.0,
+    "soundness": 3.0,
+    "presentation": 4.0,
+    "contribution": 3.0,
+    "clarity": 4.0,
+    "related_work": 4.0
+   },
+   {
+    "overall": 4.0,
+    "soundness": 3.0,
+    "presentation": 4.0,
+    "contribution": 3.0,
+    "clarity": 4.0,
+    "related_work": 4.0
+   }
+  ]
+ },
+ "votes": [
+  "new",
+  "new",
+  "new",
+  "new",
+  "new",
+  "new"
+ ]
+}

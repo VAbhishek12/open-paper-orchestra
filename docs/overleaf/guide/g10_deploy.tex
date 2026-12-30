@@ -90,16 +90,17 @@ make a new one. Bots scan GitHub for keys within minutes.
 Leaked keys & Key in a commit & \code{.env} ignored; host secrets; per-job keys wiped \\
 Path traversal & \code{/files/../../.env} & Strict run ID pattern; resolved path must stay in run folder; test \\
 Huge inputs & 50 MB idea to burn tokens & Length limits on every text field \\
-Prompt injection & Instructions hidden in a retrieved PDF & Passages marked as data; writer has no tools \\
-Running model code & Plot code that deletes files & Separate process, time limit; spec renderer first (not a
-full sandbox: disable on public servers or use a locked container) \\
+Prompt injection & Instructions hidden in a retrieved PDF & Text cleaned and marked as data; answers checked; writer has no tools; measured \\
+Running model code & Plot code that deletes files & Never done. Models fill in forms, our code draws \\
+LaTeX tricks & A paper that reads \code{.env} & No outside programs; in Docker LaTeX only reads the paper's folder \\
+Strangers editing & Someone wipes a shared paper & \code{EDIT\_CODE}, saved versions \\
 Abuse and cost & Many jobs at once & One job at a time; preflight check; free tiers cap spend \\
 Cross-site calls & Another site calling your API & CORS only for \code{ALLOWED\_ORIGINS} \\
 \bottomrule
 \end{tabularx}
 \end{table}
-Not done yet, and good to mention: user accounts and per-user rate limits, an API token for the backend, and a real
-sandbox (gVisor, Firecracker, or a remote code runner) for model-written code.
+Not done yet, and good to mention: user accounts and per-user rate limits, an API token for the whole backend, and a
+separate container for each LaTeX build.
 
 \subsection{System design: from demo to 1,000 users}
 A common interview question is ``How would you scale this?''. The current design is one container, jobs in memory,
@@ -154,6 +155,6 @@ tracking (LiteLLM or a small service of your own).
 API servers in front, a queue, and workers that scale with the queue. State goes to Postgres and object storage, and
 graph checkpoints to Postgres so a crashed worker's job can resume. All model calls go through one gateway for keys,
 limits, fallbacks and cost tracking. I'd add per-user quotas, tracing on every call, alerts on error rate, p95 time
-and spend, and a real sandbox for any model-written code. Then I'd agree with the customer on the eval set and the
+and spend, and a separate container for each LaTeX build. Then I'd agree with the customer on the eval set and the
 numbers that mean `good enough' before rollout.''
 \end{interview}

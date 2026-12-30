@@ -11,3 +11,10 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m ruff check .
       - run: python -m pytest -q
+  docker:
+    # the image that gets deployed must start, and must build a paper in every format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t paper .
+      - run: docker run --rm paper sh -c "pip install -q pytest && ALL_FORMATS=1 python -m pytest -q tests/test_research.py -k builds"

@@ -17,7 +17,7 @@ from typing import Callable
 
 from langgraph.types import Command
 
-from . import latex
+from . import formats, guard, latex
 from .agents import (
     LATEX_RULES,
     ContentRefinementAgent,
@@ -28,10 +28,11 @@ from .agents import (
     Reviewer,
     SectionWritingAgent,
     load_index,
+    shorten,
 )
-from .editor import Editor, save_report
+from .editor import Editor, correct_tables, save_report
 from .graph import build_graph
-from .llm import LLM, strip_fences
+from .llm import LLM, rest_silent_models, strip_fences
 from .metrics import Tracker, quality_metrics
 
 ROLES = ["outline", "literature", "plot", "vision", "writer", "editor", "reviewer", "refiner"]
@@ -72,10 +73,13 @@ class PaperOrchestra:
                 return materials[n]
             return (inputs / n).read_text(encoding="utf-8") if inputs and (inputs / n).exists() else ""
         tpl_dir = inputs / "template" if inputs else None
+        fmt = None
         template = rd("template.tex") or ((tpl_dir / "template.tex").read_text(encoding="utf-8")
                                           if tpl_dir and (tpl_dir / "template.tex").exists() else "")
         if not template:
-            template = (Path(__file__).parent / "default_template.tex").read_text(encoding="utf-8")
+            fmt = formats.get(cfg.get("format"))
+            template = fmt.template
+            formats.copy_files(fmt, out)
         for d in (inputs, tpl_dir):  # style files shipped with the template
             if d and d.exists():
                 for f in d.iterdir():
@@ -88,7 +92,8 @@ class PaperOrchestra:
             self.tracker.event("log", message=msg, stage=self.current_stage)
 
         self.ctx = Ctx(idea=rd("idea.md"), exp_log=rd("experimental_log.md"), template=template,
-                       guidelines=rd("guidelines.md") or "Standard ML conference, 8 pages main text.",
+                       guidelines=rd("guidelines.md") or "None given.", fmt=fmt,
+                       references=rd("references.bib") or rd("references.txt"),
                        out=out, cfg=cfg, llms=build_llms(cfg, logger, self.tracker, keys),
                        user_figs=figs if figs and figs.exists() and any(figs.glob("*.png")) else None,
                        log=logger)
@@ -121,8 +126,20 @@ class PaperOrchestra:
     def _render(self, draft: dict, plan: dict, papers: list, figures: list, name: str):
         keys = {p["bibkey"] for p in papers}
         figs = {f["file"] for f in figures}
-        secs = {k: latex.sanitize(v, keys, figs) for k, v in draft["sections"].items()}
-        abstract = latex.sanitize(draft["abstract"], keys, figs)
+        fmt = self.ctx.fmt
+
+        def ready(text):
+            text = latex.sanitize(text, keys, figs)
+            if self.ctx.guard:
+                text = guard.drop_links(text, "\n".join((self.ctx.idea, self.ctx.exp_log, self.ctx.guidelines)))
+                if guard.leaks(text):
+                    raise RuntimeError("the text of the paper holds one of this server's keys, so it is not saved")
+            if fmt is None:
+                return text
+            return formats.fit_floats(text if fmt.natbib else formats.plain_cites(text, papers), fmt,
+                                      self.ctx.out / "figures")
+        secs = {k: ready(v) for k, v in draft["sections"].items()}
+        abstract = ready(draft["abstract"])
         tex = latex.assemble(self.ctx.template, plan.get("title", "Untitled"), abstract, secs)
         path = self.ctx.out / f"{name}.tex"
         path.write_text(tex, encoding="utf-8")
@@ -132,6 +149,7 @@ class PaperOrchestra:
         """Compile; on failure ask the writer to fix the offending section."""
         attempts = self.cfg.get("latex_fix_attempts", 3)
         for attempt in range(attempts + 1):
+            self.tracker.incr("table_values_corrected", len(correct_tables(self.ctx, draft)))
             path, tex = self._render(draft, plan, papers, figures, name)
             ok, err = latex.compile_pdf(path)
             self.tracker.incr("latex_compiles")
@@ -157,6 +175,30 @@ class PaperOrchestra:
                 draft["sections"][sec] = fixed
         self.ctx.log("   [latex] could not produce a PDF; the .tex is still saved")
         return path, False
+
+    def _build(self, draft, plan, papers, figures, name) -> tuple[Path, bool]:
+        """Compile, then make the paper fit the page limit of the chosen format."""
+        path, ok = self._compile_with_fixes(draft, plan, papers, figures, name)
+        fmt = self.ctx.fmt
+        if not ok or fmt is None or not fmt.pages:
+            return path, ok
+        for attempt in range(self.cfg.get("page_fit_rounds", 2) + 1):
+            used = formats.main_pages(path.with_suffix(".pdf"), fmt)
+            self.tracker.event("pages", version=name, used=used, limit=fmt.pages)
+            if used is None or used <= fmt.pages:
+                self.ctx.log(f"   [pages] {used} of {fmt.pages} allowed ({fmt.name})")
+                break
+            if attempt == self.cfg.get("page_fit_rounds", 2):
+                self.ctx.log(f"   [pages] still {used} pages, {fmt.name} allows {fmt.pages}. Please shorten it in the editor")
+                break
+            self.ctx.log(f"   [pages] {used} pages, {fmt.name} allows {fmt.pages}: shortening")
+            before = {"abstract": draft["abstract"], "sections": dict(draft["sections"])}
+            shorten(self.ctx, draft, round((used - fmt.pages + 0.12) * fmt.words_per_page))
+            path, ok = self._compile_with_fixes(draft, plan, papers, figures, name)
+            if not ok:
+                draft.update(before)
+                return self._compile_with_fixes(draft, plan, papers, figures, name)
+        return path, ok
 
     @staticmethod
     def _locate(err: str, tex: str, draft: dict) -> str:
@@ -206,6 +248,7 @@ class PaperOrchestra:
     def step_outline(self, state):
         self.ctx.log("[1/5] Outline Agent")
         plan = self._cached("outline.json", lambda: OutlineAgent().run(self.ctx))
+        self.ctx.state["method_name"] = str(plan.get("method_name") or "")
         self.ctx.log(f"   title: {plan.get('title')}")
         self.tracker.event("outline", title=plan.get("title"),
                            figures=len(plan.get("visualization_plan", [])))
@@ -231,7 +274,7 @@ class PaperOrchestra:
         self.ctx.state.setdefault("brief", litres.get("brief") or {})
         draft = self._cached("draft_v0.json", lambda: self._edit(
             SectionWritingAgent().run(self.ctx, plan, figures, litres), litres["papers"], "v0"))
-        path, ok = self._compile_with_fixes(draft, plan, litres["papers"], figures, "paper_v0")
+        path, ok = self._build(draft, plan, litres["papers"], figures, "paper_v0")
         self.ctx.save_json("draft_v0.json", draft)
         self.tracker.event("compiled", version="v0", ok=ok)
         return {"best": draft, "best_tex": str(path), "iteration": 0}
@@ -250,8 +293,7 @@ class PaperOrchestra:
                             lambda: self._edit(
                                 self.refiner.revise(self.ctx, state["best"], state["best_review"], keys),
                                 litres["papers"], f"v{it}"))
-        cpath, ok = self._compile_with_fixes(cand, state["plan"], litres["papers"], state["figures"],
-                                             f"paper_v{it}")
+        cpath, ok = self._build(cand, state["plan"], litres["papers"], state["figures"], f"paper_v{it}")
         self.ctx.save_json(f"draft_v{it}.json", cand)
         self.tracker.event("compiled", version=f"v{it}", ok=ok)
         if not ok:
@@ -271,7 +313,12 @@ class PaperOrchestra:
             if again.get("models") == new.get("models"):
                 old = again
         self.ctx.log(f"   v{it} overall={new['overall']} (prev {old['overall']})")
-        if self.refiner.accept(old, new):
+        keep = self.refiner.accept(old, new)
+        if not keep and new["overall"] == old["overall"]:
+            keep = self.refiner.wins_side_by_side(self.ctx, *(Path(state[k]).read_text(encoding="utf-8")
+                                                             for k in ("best_tex", "candidate_tex")))
+            self.ctx.log(f"   same total score; read side by side, the {'new' if keep else 'earlier'} version is kept")
+        if keep:
             self.ctx.log(f"   accepted v{it}")
             self.tracker.event("decision", version=f"v{it}", accepted=True)
             return {"best": state["candidate"], "best_review": new, "best_tex": state["candidate_tex"],
@@ -300,8 +347,11 @@ class PaperOrchestra:
         """Run the graph. If cfg['approve_outline'] is set, the graph pauses after the outline;
         `approver(outline) -> outline` is called (blocking) and the graph resumes with its answer."""
         self.resume = resume
+        self.ctx.state["resume"] = resume
         t0 = time.time()
         self.tracker.event("run_start", resume=resume)
+        if self.cfg.get("check_models"):
+            rest_silent_models(self.ctx.llms, self.ctx.log)
         graph = build_graph(self)
         config = {"configurable": {"thread_id": uuid.uuid4().hex}, "recursion_limit": 60}
         try:

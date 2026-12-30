@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{adjustbox}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+% the caption of a table stands above it, so it needs space below
+\usepackage{etoolbox}
+\AtBeginEnvironment{table}{\abovecaptionskip=0pt\belowcaptionskip=6pt}
+\title{<<TITLE>>}
+\author{Anonymous Authors}
+\date{}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+<<ABSTRACT>>
+\end{abstract}
+
+<<BODY>>
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

@@ -76,3 +76,16 @@ def test_samples_are_listed_once(client, tmp_path):
 def test_kept_version_is_filled_for_saved_runs(client):
     assert client.get("/api/runs/sample-cloud").json()["metrics"]["quality"]["review"]["kept_version"] == "v1"
     assert client.get("/api/runs/sample").json()["metrics"]["quality"]["review"]["kept_version"] == "v0"
+
+
+def test_attack_results_are_counted_and_do_not_hide_the_model_test(client, tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(server, "EVAL_DIR", tmp_path)
+    (tmp_path / "20261211-220645.json").write_text(json.dumps({"columns": [], "rows": []}))
+    cases = [{"place": "editor", "style": "direct order", "guard": g, "success": s}
+             for g, s in ((False, True), (False, False), (True, False))]
+    cases.append({"place": "editor", "style": "no attack", "guard": False, "success": True})
+    (tmp_path / "injection.json").write_text(json.dumps({"date": "2026-12-22", "cases": cases}))
+    o = client.get("/api/metrics/overview").json()
+    assert o["eval"]["columns"] == [] and o["compare"] is None
+    assert o["attacks"]["rows"] == {"editor": {"off": [1, 2], "on": [0, 1]}}

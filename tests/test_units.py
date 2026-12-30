@@ -103,7 +103,9 @@ def test_bibkey_and_bibtex():
 
 def test_verify_title_uses_fuzzy_match(monkeypatch):
     monkeypatch.setattr(lit, "s2_search", lambda q, n: [PAPER])
-    monkeypatch.setattr(lit, "openalex_search", lambda q, n: [])
+    for other in ("openalex_search", "crossref_search"):
+        monkeypatch.setattr(lit, other, lambda q, n: [])
+    monkeypatch.setattr(lit, "arxiv_search", lambda q, n, field="all": [])
     assert lit.verify_title("attention is all you need")["year"] == 2017
     assert lit.verify_title("A totally unrelated paper about frogs") is None
 
@@ -167,3 +169,70 @@ def test_clean_abstract_drops_heading_the_model_added():
     assert latex.clean_abstract("\\textbf{Abstract:} We propose X.") == "We propose X."
     assert latex.clean_abstract("Abstract: We propose X.") == "We propose X."
     assert latex.clean_abstract("Abstractions help. We propose X.") == "Abstractions help. We propose X."
+
+
+def test_a_missing_equation_label_is_put_on_the_right_equation():
+    from orchestra.editor import add_equation_labels, check_labels
+    draft = {"abstract": "", "sections": {
+        "method": "\\begin{equation}\na=b\n\\end{equation}\nBy \\eqref{eq:route} it holds.\n"
+                  "\\begin{equation}\nc=d\n\\end{equation}\n"
+                  "See \\eqref{eq:loss} and \\eqref{eq:route}.",
+        "conclusion": "As \\eqref{eq:route} says."}}
+    assert add_equation_labels(draft) == ["eq:route", "eq:loss"]
+    text = draft["sections"]["method"]
+    assert text.index("\\label{eq:route}") < text.index("a=b") < text.index("\\label{eq:loss}") < text.index("c=d")
+    assert not check_labels(draft) and add_equation_labels(draft) == []
+
+
+LOG_TABLE = """| Method | PIQA | GSM8K | Avg |
+|---|---|---|---|
+| Full FT | 82.4 | 35.2 | 73.1 |
+| LoRA | 79.9 | 31.6 | 71.6 |
+| RouteLoRA | 83.8 | 36.8 | 75.6 |"""
+
+
+def test_real_numbers_in_the_wrong_row_are_put_right():
+    from orchestra import facts
+    tex = r"""\begin{tabular}{lccc}
+\toprule
+\textbf{Method} & PIQA & GSM8K & Average (\%) \\
+\midrule
+Full fine-tuning & 79.9 & 35.2 & 73.1 \\
+LoRA \citep{hu2021lora} & 82.4 & 31.60 & 71.6 \\
+\cmidrule(lr){2-4}
+RouteLoRA (ours) & \textbf{83.8} & \textbf{31.6} & \textbf{75.6} \\
+Other & 79.9 & 1.0 & 2.0 \\
+\end{tabular}"""
+    new, notes = facts.fix_tables(tex, LOG_TABLE)
+    assert len(notes) == 3 and "Full fine-tuning & 82.4 &" in new and "lora} & 79.9 & 31.60" in new
+    assert r"\textbf{36.8}" in new and "Other & 79.9 & 1.0 & 2.0" in new
+    assert facts.fix_tables(new, LOG_TABLE) == (new, [])
+
+
+def test_tables_with_rows_and_columns_swapped_and_unclear_names():
+    from orchestra import facts
+    tex = r"\begin{tabular}{lcc} Task & Full FT & LoRA \\ PIQA & 79.9 & 79.9 \\ GSM8K & 35.2 & 31.6 \\ \end{tabular}"
+    new, notes = facts.fix_tables(tex, LOG_TABLE)
+    assert notes and "PIQA & 82.4 & 79.9" in new
+    twice = LOG_TABLE + "\n\n" + LOG_TABLE.replace("82.4", "50.0")  # the same names with other values: leave it alone
+    assert "PIQA & 79.9 & 79.9" in facts.fix_tables(tex, twice)[0]
+
+
+def test_a_chart_with_values_of_another_row_is_refused():
+    from orchestra import facts
+    spec = {"categories": ["PIQA", "GSM8K"], "series": {"Full FT": [79.9, 35.2], "LoRA": [79.9, 31.6]}}
+    assert facts.misplaced_values(spec, LOG_TABLE) == ["Full FT, PIQA must be 82.4, not 79.9"]
+
+
+def test_a_number_from_a_sentence_of_the_log_is_left_alone():
+    from orchestra import facts
+    log = LOG_TABLE + "\n\n## Second model\n- LoRA 76.2, RouteLoRA 78.9. One expert gets 80% of the tokens."
+    tex = r"\begin{tabular}{lc} Method & Avg \\ LoRA & 76.2 \\ RouteLoRA & 78.9 \\ \end{tabular}"
+    assert facts.fix_tables(tex, log) == (tex, [])
+    assert facts.misplaced_values({"categories": ["LoRA"], "series": {"Avg": [76.2]}}, log) == []
+    assert "& 71.6" in facts.fix_tables(tex.replace("76.2", "80.0"), log)[0]
+
+
+def test_headings_have_no_full_stop():
+    out = latex.clean_headings("\\subsection{Routed computation.}\nText.", "Related Work")
+    assert out == "\\subsection{Routed computation}\nText."

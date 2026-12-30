@@ -7,7 +7,7 @@ import pytest
 from orchestra import literature as lit
 from orchestra import llm as llm_mod
 from orchestra.editor import apply_edits, check_labels, check_numbers
-from orchestra.llm import LLM, LLMError, costs_money, extract_json
+from orchestra.llm import LLM, LLMError, _wait_for, costs_money, extract_json
 
 SOURCE = "RouteLoRA reaches 75.6 and DoRA 74.3 with K=8."
 DRAFT = {"abstract": "We reach 75.6 percent accuracy on average.",
@@ -68,6 +68,82 @@ def test_cut_off_answer_is_asked_again_with_more_room(monkeypatch):
     assert budgets == [(800, True), (4000, False)]  # more room, and no thinking the second time
 
 
+def test_a_short_internet_outage_does_not_end_the_run(monkeypatch):
+    """The connection drops for longer than all retries together. The same model must finish the job afterwards."""
+    from orchestra import net
+    llm, state = LLM(["groq:a", "groq:b"], keys={"GROQ_API_KEY": "x"}), {"checks": 0, "seen": []}
+
+    def online():
+        state["checks"] += 1
+        return state["checks"] > 20
+
+    def post(spec, *a, **k):
+        state["seen"].append(spec)
+        if state["checks"] <= 20:
+            raise llm_mod.requests.ConnectionError("getaddrinfo failed")
+        return "Done.", {"finish_reason": "stop"}
+    monkeypatch.setattr(net, "online", online)
+    monkeypatch.setattr(net, "_gave_up", 0.0)
+    monkeypatch.setattr(llm, "_post", post)
+    assert llm.chat("hi") == "Done."
+    assert state["seen"] == ["groq:a", "groq:a"]
+
+
+def test_no_internet_at_all_still_ends_with_a_clear_error(monkeypatch):
+    from orchestra import net
+    llm = LLM(["groq:a"], keys={"GROQ_API_KEY": "x"})
+    monkeypatch.setattr(net, "online", lambda: False)
+    monkeypatch.setattr(net, "_gave_up", 0.0)
+
+    def post(*a, **k):
+        raise llm_mod.requests.ConnectionError("getaddrinfo failed")
+    monkeypatch.setattr(llm, "_post", post)
+    with pytest.raises(llm_mod.LLMError):
+        llm.chat("hi")
+
+
+def test_an_overloaded_model_is_left_at_once(monkeypatch):
+    llm, seen = LLM(["groq:slow", "groq:ok"], keys={"GROQ_API_KEY": "x"}), []
+
+    def post(spec, *a, **k):
+        seen.append(spec)
+        if spec == "groq:slow":
+            raise llm_mod.LLMError("retryable 504: ")
+        return "Done.", {"finish_reason": "stop"}
+    monkeypatch.setattr(llm, "_post", post)
+    assert llm.chat("hi") == "Done." and seen == ["groq:slow", "groq:ok"]
+
+
+def test_silent_models_are_left_out_at_the_start(monkeypatch):
+    def post(self, spec, *a, **k):
+        if spec == "groq:dead":
+            raise llm_mod.LLMError("retryable 503: ")
+        if spec == "groq:busy":
+            raise llm_mod.LLMError("retryable 429: ")
+        return "OK", {}
+    monkeypatch.setattr(LLM, "_post", post)
+    monkeypatch.setattr(llm_mod.net, "online", lambda *a, **k: True)
+    llm = LLM(["groq:dead", "groq:busy", "groq:fine"], keys={"GROQ_API_KEY": "x"})
+    assert llm_mod.rest_silent_models({"writer": llm}) == ["groq:dead"]
+    assert "groq:dead" in llm_mod._resting and "groq:busy" not in llm_mod._resting
+
+
+def test_a_model_that_must_think_is_asked_again_with_thinking(monkeypatch):
+    from types import SimpleNamespace
+    bodies = []
+
+    def post(url, headers, body, timeout):
+        bodies.append(dict(body))
+        if "reasoning" in body:
+            return SimpleNamespace(status_code=400, text="Reasoning is mandatory for this endpoint")
+        answer = {"choices": [{"message": {"content": "OK"}, "finish_reason": "stop"}]}
+        return SimpleNamespace(status_code=200, text="", json=lambda: answer)
+    monkeypatch.setattr(llm_mod, "_post_json", post)
+    llm = LLM(["openrouter:x/y:free"], keys={"OPENROUTER_API_KEY": "x"})
+    assert llm.chat("hi", think=False) == "OK" and len(bodies) == 2
+    assert llm.chat("hi", think=False) == "OK" and len(bodies) == 3  # remembered
+
+
 def test_retired_model_is_not_tried_again(monkeypatch):
     llm, seen = LLM(["groq:gone", "groq:ok"], keys={"GROQ_API_KEY": "x"}), []
 
@@ -113,3 +189,9 @@ def test_merge_joins_copies_of_one_paper():
 ])
 def test_json_with_latex_inside(raw, want):
     assert extract_json(raw) == {"a": want}
+
+
+def test_wait_as_long_as_the_server_asks():
+    assert _wait_for("Rate limit reached. Please try again in 21.5s.", 4) == 22.5
+    assert _wait_for("busy", 4) == 4
+    assert _wait_for("try again in 12m3s", 4) == 4  # far too long: keep the short wait, then use the next model

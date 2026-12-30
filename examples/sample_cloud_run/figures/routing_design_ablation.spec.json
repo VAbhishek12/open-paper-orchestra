@@ -1,0 +1,23 @@
+{
+  "type": "grouped_bar",
+  "categories": [
+    "Avg Accuracy"
+  ],
+  "series": {
+    "Full RouteLoRA": [
+      75.6
+    ],
+    "Without load-balancing loss": [
+      73.9
+    ],
+    "Top-1 routing instead of top-2": [
+      74.8
+    ],
+    "Random-init B instead of zero-init": [
+      74.1
+    ]
+  },
+  "xlabel": "Ablation Setting",
+  "ylabel": "Average Accuracy (%)",
+  "highlight": "Full RouteLoRA"
+}

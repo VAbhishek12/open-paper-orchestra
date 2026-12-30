@@ -7,3 +7,5 @@ uvicorn>=0.29
 pydantic>=2.6
 mcp>=1.2
 pymupdf>=1.24
+pycrdt>=0.12
+websockets>=12

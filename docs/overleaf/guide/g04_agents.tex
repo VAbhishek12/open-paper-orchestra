@@ -40,7 +40,7 @@ the result to the conversation and calls the model again.
 {"type": "function",
  "function": {
    "name": "search_papers",
-   "description": "Search Semantic Scholar/OpenAlex for real papers. Returns title, year, abstract.",
+   "description": "Search four free indexes for real papers. Returns title, year, abstract.",
    "parameters": {"type": "object",
                   "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}},
                   "required": ["query"]}}}
@@ -51,7 +51,7 @@ results, and fail with a helpful message instead of crashing.
 
 \begin{project}
 \code{orchestra/mcp\_server.py} exposes \code{search\_literature}, \code{verify\_citation}, \code{render\_figure},
-\code{write\_paper} and \code{paper\_status} as tools over MCP (Chapter~8), so any agent such as Claude Desktop can
+\code{list\_formats}, \code{check\_paper}, \code{write\_paper} and \code{paper\_status} as tools over MCP (Chapter~8), so any agent such as Claude Desktop can
 use them. Inside the pipeline, the same functions are called directly by code at fixed points.
 \end{project}
 

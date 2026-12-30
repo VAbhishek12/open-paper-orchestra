@@ -1,10 +1,11 @@
 # Open PaperOrchestra: API + dashboard + LaTeX, runs on any Docker host (Render, Cloud Run, a VPS)
 FROM python:3.11-slim
 
-# LaTeX for compiling papers (pdflatex + bibtex + natbib/booktabs/times)
+# LaTeX for all paper formats. pdflatex is used here, not Tectonic, because it can be told to read no file outside the
+# paper's folder, which matters on a server where strangers edit papers.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         texlive-latex-base texlive-latex-recommended texlive-latex-extra \
-        texlive-fonts-recommended lmodern \
+        texlive-fonts-recommended texlive-publishers texlive-science lmodern \
     && rm -rf /var/lib/apt/lists/*
 
 # Run as a normal user, not root
@@ -12,7 +13,9 @@ RUN useradd -m -u 1000 user
 USER user
 ENV HOME=/home/user PATH=/home/user/.local/bin:$PATH \
     PYTHONUNBUFFERED=1 MPLBACKEND=Agg \
-    RUNS_DIR=/home/user/app/runs MAX_CONCURRENT_JOBS=1
+    RUNS_DIR=/home/user/app/runs MAX_CONCURRENT_JOBS=1 LATEX_ENGINE=pdflatex
+# There is no draw.io app in this image, to keep it small. Diagrams keep the same layout, are drawn by matplotlib, and
+# still come with a .drawio file that opens in draw.io.
 WORKDIR /home/user/app
 
 COPY --chown=user requirements.txt .

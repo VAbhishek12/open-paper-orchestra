@@ -1,221 +1,209 @@
-\documentclass[11pt]{article}
-\usepackage[margin=1in]{geometry}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{times}
+\documentclass{article}
+\usepackage[T1]{fontenc}  % needed for bold and small capitals with the Times font
+\usepackage{iclr2027_conference,times}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{multirow}
+\usepackage{adjustbox}
 \usepackage{xcolor}
-\usepackage[numbers,sort&compress]{natbib}
-\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
-
+\usepackage{hyperref}
+\usepackage{url}
+% the caption of a table stands above it, so it needs space below
+\usepackage{etoolbox}
+\AtBeginEnvironment{table}{\abovecaptionskip=0pt\belowcaptionskip=6pt}
 \title{RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning}
 \author{Anonymous Authors}
-\date{}
+%\iclrfinalcopy  % remove the % for the final version
 
 \begin{document}
 \maketitle
-
 \begin{abstract}
-We propose RouteLoRA, a token-routed mixture of low-rank experts for parameter-efficient multi-task instruction tuning. While standard PEFT methods such as LoRA attach a single shared adapter per layer, RouteLoRA maintains a small pool of K low-rank experts at each attention and MLP projection, with a lightweight token-level router that selects two experts per token via top-2 softmax. Experts are initialized following LoRA's scheme (Gaussian down-projection, zero up-projection) so training starts from the frozen base model, and a load-balancing auxiliary loss prevents expert collapse without warm-up. On LLaMA-2-7B and Mistral-7B, RouteLoRA adds approximately 0.44\% trainable parameters (K=8, rank r=4) -- comparable to LoRA and DoRA at rank 16 -- while achieving 75.6\% average accuracy across eight heterogeneous benchmarks (BoolQ, PIQA, HellaSwag, WinoGrande, ARC-e, ARC-c, OBQA, GSM8K), outperforming full fine-tuning (73.1\%) by 2.5 points and the strongest PEFT baseline DoRA (74.3\%) by 1.3 points. Gains are especially pronounced on GSM8K (+3.4 over DoRA) and ARC-c (+1.5), and experts exhibit interpretable task specialization. Training throughput reaches 0.91x Lo
+Parameter-efficient fine-tuning usually adapts a frozen pretrained model with one low-rank update that is shared across layers and tokens, while mixture-of-experts routing selects parameters per input but often replaces whole blocks. We propose RouteLoRA, which keeps each dense projection frozen and adds a top-k router over K low-rank experts inside each attention and MLP projection. For one token, the router reads hidden state h, selects k=2 of K=8 experts of rank r=4, and adds their probability-weighted rank-r updates to the base output. The method was tested on multi-task instruction tuning with frozen LLaMA-2-7B and Mistral-7B, using eight benchmarks and ablations over K, load balancing, top-1 routing, and initialization. On LLaMA-2-7B, RouteLoRA trained 0.44\% of parameters and reached 75.6\% average accuracy, compared with 74.3\% for DoRA, 72.3\% for AdaLoRA, 71.6\% for LoRA, and 73.1\% for full fine-tuning; on Mistral-7B it reached 78.9\%, compared with 77.5\% for DoRA. The cost was 0.91x LoRA training throughput and +6\% inference latency at batch 1 with 512 tokens. These results suggest that routing low-rank updates per token can improve over a shared adapter at a matched parameter budget, with measured overhead rather than no-cost adaptation.
 \end{abstract}
 
 \section{Introduction}
-Large language models (LLMs) such as LLaMA \citep{touvron2023llama} and Mistral \citep{jiang2023mistral} have established a paradigm where a single pre-trained backbone is adapted to diverse downstream tasks through parameter-efficient fine-tuning (PEFT). Among PEFT methods, Low-Rank Adaptation (LoRA) \citep{hu2022lora} and its variants---including DoRA \citep{liu2024dora}, AdaLoRA \citep{zhang2023adalora}, LoRA+ \citep{hayou2024lora}, and EDoRA \citep{nasiri2025edora}---have gained widespread adoption because they avoid additional inference overhead while reducing trainable parameters to a small fraction of the model size. However, these methods typically attach a single low-rank adapter to each layer, which is shared across all tokens and all tasks. When a single model must serve many heterogeneous tasks---as in multi-task instruction tuning \citep{wei2022finetuned, xin2024beyond}---a single adapter lacks the capacity to capture task-specific variations, leading to underfitting. Conversely, training independent adapters per task \citep{pfeiffer2021adapterfusion, mahabadi2021parameterefficient} multiplies storage requirements and prevents cross-task transfer, negating the benefits of shared representation learning.
+Parameter-efficient fine-tuning (PEFT) is the default way to adapt large pretrained models, and low-rank adaptation is its most widely used form \citep{hu2021lora}. Adapters of this kind have been applied to news text classification \citep{shuibi2025parameterefficient}, relation extraction \citep{efeoglu2024finetuning}, clinical note generation \citep{ahmed2025clinical}, Arabic text-to-SQL \citep{taj2026enabling}, protein language models \citep{zeng2023peftsp}, vision--language models \citep{liang2025idlora} and instance segmentation \citep{baker2026parameterefficient}, and they also serve privacy- and federation-constrained settings \citep{yu2021differentially, bian2024lorafair, fang2024automated}. The same adapter is nevertheless applied to every layer and every token. When one model must serve many heterogeneous tasks, a single adapter underfits, while one adapter per task multiplies storage and blocks cross-task transfer. Recent work narrows the gap to full fine-tuning through better optimization \citep{wang2024lorapro}, initialization \citep{samariddin2026olora}, memory use \citep{zhang2026carelora} or feature enhancement \citep{li2024lowrank}, and through analysis of what low-rank updates can express \citep{zhang2026dtlora, majumdar2026lowrank, afzal2026linearization}, but the adapter itself remains shared across tokens.
 
-Mixture-of-Experts (MoE) architectures \citep{lepikhin2021gshard, fedus2021switch, zhou2022mixtureofexperts} address this tension by activating only a subset of parameters per input, enabling model capacity to scale without proportional compute increase. Recent works have explored combining MoE with PEFT: MOELoRA \citep{liu2024when} uses task-motivated gates for medical multi-task learning; MoDE \citep{ning2025mode} shares down-projection matrices across dyadic experts; MTL-LoRA \citep{yang2025mtllora} and AdaMoE \citep{zeng2024adamoe} introduce token-adaptive routing with null experts; while Mixture-of-Subspaces \citep{wu2024mixtureofsubspaces} and Sparse LoRA \citep{ding2023sparse} decompose LoRA weights into specialized subspaces. However, these approaches either route at the task or sequence level \citep{wen2025route}, rely on heuristic routing without load balancing \citep{omi2025load, qiu2025demons}, or introduce auxiliary losses that interfere with training dynamics \citep{wang2024auxiliarylossfree}. Moreover, methods such as AdapterFusion \citep{pfeiffer2021adapterfusion} and prefix-tuning \citep{li2021prefixtuning} operate at different granularities and do not address the token-level heterogeneity inherent in multi-task instruction tuning.
+Mixture-of-experts models instead select parameters per input \citep{gormley2018mixtures, fedus2021switch}, and their routing is now analyzed as a learned object \citep{avinash2026taskconditioned, nguyen2025convergence, pyla2026role, rokah2026mixtureofexperts}. They replace whole feed-forward blocks, which raises parameter memory and deployment cost \citep{he2024expertflow, lu2024experts}; we keep the dense block and route only rank-$r$ updates. Complementary training-side remedies for heterogeneous data \citep{wang2023demystifying, wang2024learning, zhang2024finetuning} change the objective rather than the architecture.
 
-We propose \textbf{RouteLoRA}, a token-routed mixture of low-rank experts that adds less than 0.5\% trainable parameters while enabling dynamic, per-token specialization. At every attention and MLP projection, we maintain a small pool of $K$ low-rank experts (rank $r$ each), initialized following LoRA's scheme (Gaussian $\mathbf{A}$, zero $\mathbf{B}$) so training starts from the frozen base model. A lightweight token-level router---a linear layer on the hidden state followed by top-$k$ softmax with $k=2$---selects which experts update each token: $\mathbf{h}' = \mathbf{W}\mathbf{h} + \sum_{i \in \text{TopK}(g(\mathbf{h}))} g_i(\mathbf{h}) \mathbf{B}_i \mathbf{A}_i \mathbf{h}$. To prevent expert collapse, we employ a load-balancing auxiliary loss $\mathcal{L}_{\text{bal}} = K \sum_i f_i p_i$ (where $f_i$ is the fraction of tokens routed to expert $i$ and $p_i$ is the mean router probability) \citep{qiu2025demons, wang2024auxiliarylossfree}, which keeps experts in use without requiring warm-up phases \citep{zeng2024adamoe, wang2025remoe}. This design draws on insights from the expressive power of low-rank adaptation \citep{zeng2024expressive}, PEFT design spaces \citep{chen2023parameterefficient}, and load-balancing strategies in MoE \citep{lepikhin2020gshard, fedus2021switch, omi2025load}.
+RouteLoRA attaches a pool of $K$ low-rank experts to every attention and MLP projection. A router $g(h)=\mathrm{softmax}(W_r h)\in\mathbb{R}^K$ reads the hidden state $h\in\mathbb{R}^d$ of one token and computes $h' = Wh + \sum_{i\in\mathrm{TopK}(g(h))} g_i(h) B_i A_i h$ with $k=2$ selected experts. We are explicit about what is borrowed: the top-$k$ softmax gate and the balancing loss follow the mixture-of-experts literature \citep{fedus2021switch}. What we add is the placement of the gate inside each projection, the zero initialization of the expert matrices $B_i$, and the coupling of both to a frozen base model.
 
-Our contributions are:
+We evaluate on multi-task instruction tuning with LLaMA-2-7B \citep{touvron2023llama} and Mistral-7B \citep{jiang2023mistral}, a backbone family also adapted with LoRA in prior work \citep{fujiwara2024modify}; the carbon cost of such training is itself worth reporting \citep{lakim2026holistic}.
+
+Contributions:
 \begin{itemize}
-    \item A token-routed mixture of low-rank experts that adds less than 0.5\% trainable parameters while enabling per-token, per-layer specialization for heterogeneous multi-task instruction tuning.
-    \item A balancing loss and zero-initialization scheme that make routing stable without warm-up, avoiding the routing collapse and gradient interference observed in prior MoE-PEFT hybrids \citep{liu2024when, ning2025mode, zeng2024adamoe}.
-    \item Multi-task instruction-tuning experiments on LLaMA-2-7B and Mistral-7B showing that RouteLoRA outperforms LoRA \citep{hu2022lora}, DoRA \citep{liu2024dora}, AdaLoRA \citep{zhang2023adalora}, and other PEFT baselines at equal parameter budget, with experts exhibiting interpretable task specialization (e.g., specific experts handling majority of GSM8K tokens).
+\item A token-routed mixture of low-rank experts that trains 0.44\% of parameters, against 0.41\% for LoRA and 0.43\% for DoRA \citep{hu2021lora, liu2024dora}.
+\item A load-balancing loss $L_{\mathrm{bal}} = K\sum_i f_i p_i$ with zero-initialized $B_i$; without the loss, 2 of 8 experts receive 81\% of tokens and average accuracy falls to 73.9\%, and with randomly initialized $B_i$ the loss spikes in the first 200 steps.
+\item Average accuracy of 75.6\% on LLaMA-2-7B versus 71.6\% for LoRA, 74.3\% for DoRA and 72.3\% for AdaLoRA \citep{zhang2023adalora}, and 78.9\% on Mistral-7B versus 76.2\% and 77.5\%.
+\item Measured cost: 0.91x LoRA training throughput and +6\% inference latency at batch 1 with 512 tokens.
 \end{itemize}
 
 \section{Related Work}
-\paragraph{Parameter-efficient fine-tuning foundations.}
-Low-rank adaptation (\citealp{hu2022lora}) established the dominant paradigm of freezing pretrained weights and learning low-rank updates $BA$, yet a single adapter per layer underfits heterogeneous multi-task mixtures. Subsequent work has sought to close the gap to full fine-tuning: \citet{liu2024dora} decompose weight updates into magnitude and direction components; \citet{zhang2023adalora} allocate rank budgets adaptively across layers; \citet{hayou2024lora} rescale learning rates for $A$ and $B$ to match large-width dynamics; \citet{nasiri2025edora} leverage SVD for efficient initialization. Orthogonal design axes include prefix/prompt tuning (\citealp{li2021prefixtuning,zhu2024iapt}), bias-only tuning (\citealp{zaken2022bitfit}), and adapter composition (\citealp{pfeiffer2021adapterfusion}). Recent analyses characterize the design space (\citealp{chen2023parameterefficient}), expressive power (\citealp{zeng2024expressive}), loss-landscape flatness (\citealp{tao2025flatlora}), progressive compression (\citealp{hwang2024pclora}), and gradient-based rank allocation (\citealp{cui2026igulora}). Despite this progress, existing PEFT methods attach static adapters to every token, limiting specialization when a single model serves diverse tasks.
+\paragraph{Low-rank adaptation and its variants.}
+LoRA freezes a pretrained weight $W$ and trains a rank-$r$ product $BA$; because $W+BA$ can be merged, inference cost is unchanged \citep{hu2021lora, baker2026parameterefficient}. DoRA decomposes the weight into magnitude and direction and reports consistent gains over LoRA on commonsense reasoning and instruction tuning \citep{liu2024dora}; AdaLoRA reallocates rank across layers under a budget \citep{zhang2023adalora}. Other work improves the optimizer \citep{wang2024lorapro}, initialization and step sizes \citep{samariddin2026olora}, activation memory \citep{zhang2026carelora}, or the hidden features the adapter reads \citep{li2024lowrank}. Analyses of factorized updates report a gap to full fine-tuning \citep{zhang2026dtlora}, hardness of the exact fitting problem \citep{majumdar2026lowrank}, and a linearization view of training dynamics \citep{afzal2026linearization}. In each case one $BA$ serves every token of a layer. RouteLoRA keeps a comparable budget but splits it into $K$ experts and lets a gate pick two per token.
 
-\paragraph{Mixture-of-experts scaling and routing.}
-Sparsely activated MoE models scale parameter count while preserving compute by routing tokens to a subset of experts. \citet{lepikhin2021gshard} and \citet{fedus2021switch} introduced top-$k$ token-choice routing with auxiliary load-balancing losses; \citet{zhou2022mixtureofexperts} proposed expert-choice routing to guarantee balanced buckets. Adaptive routing relaxes fixed-$k$ constraints: \citet{zeng2024adamoe} add null experts to enable token-adaptive expert counts; \citet{wen2025route} route by sequence rather than token; \citet{wang2025remoe} replace discontinuous top-$k$ with differentiable ReLU routing. Load-balancing mechanics remain critical: \citet{qiu2025demons} revisit implementation details of the standard auxiliary loss; \citet{omi2025load} preserve similarity structure in router space; \citet{wang2024auxiliarylossfree} explore loss-free balancing. These techniques were developed for pretraining-scale MoE with thousands of experts, not for parameter-efficient fine-tuning where expert capacity is tiny and storage must remain minimal.
+\paragraph{Routed computation.}
+Mixtures of experts select parameters per input \citep{gormley2018mixtures}, and Switch Transformer pairs a top-$k$ softmax gate with a load-balancing term to keep experts active at constant compute \citep{fedus2021switch}. We borrow both. The difference is placement: MoE layers replace whole feed-forward blocks, which is what makes expert caching, token rebatching \citep{he2024expertflow} and expert pruning or skipping necessary \citep{lu2024experts}. Routing is now studied as a learned object, through task-dependent routing signatures \citep{avinash2026taskconditioned}, convergence of softmax gating \citep{nguyen2025convergence}, the role of step size \citep{pyla2026role}, and behaviour outside language \citep{rokah2026mixtureofexperts}. Our experts are rank-$r$ updates inside attention and MLP projections, so the block stays dense and $K=8$.
 
-\paragraph{Token-level routing for low-rank experts.}
-Bridging MoE and PEFT, recent multi-task methods replace a single LoRA with multiple low-rank experts. \citet{liu2024when} propose MOELoRA with task-motivated gates for medical applications; \citet{ning2025mode} share down-projections and use atomic rank-one adapters with task-level routers (MoDE); \citet{yang2025mtllora} and \citet{xin2024beyond} investigate multi-task LoRA variants; \citet{mahabadi2021parameterefficient} generate task-specific adapters via hypernetworks. \citet{ding2023sparse} and \citet{wu2024mixtureofsubspaces} introduce sparsity and subspace mixtures within a single adapter. Critically, prior PEFT-MoE hybrids route at the \emph{task} or \emph{layer} level, not per token, and often require task identifiers at inference. RouteLoRA instead employs a lightweight token-level router (a linear layer on hidden states with top-2 softmax) that dynamically selects experts per token without task metadata, adds a balancing loss $L_{\text{bal}} = K \sum_i f_i p_i$ for stable utilization, and initializes experts as zero-initialized LoRA ($A$ Gaussian, $B$ zero) to start from the frozen base model.
+\paragraph{Heterogeneity handled by data and training instead of architecture.}
+Instruction-mixing ratios change multi-task results without touching the model \citep{wang2023demystifying}; negative trajectories can be folded into the training signal \citep{wang2024learning}; very large dropout targets distribution shift \citep{zhang2024finetuning}; privacy-constrained fine-tuning trades utility for a guarantee \citep{yu2021differentially}. Applied systems keep one static adapter per target, from Arabic text-to-SQL \citep{taj2026enabling} and clinical note generation \citep{ahmed2025clinical} to relation extraction \citep{efeoglu2024finetuning}, signal-peptide prediction \citep{zeng2023peftsp}, vision--language pruning \citep{liang2025idlora}, segmentation \citep{baker2026parameterefficient}, deepfake detection \citep{deng2026s2lora}, test-time adaptation \citep{sun2026loratta} and text classification \citep{shuibi2025parameterefficient}. None of these conditions the update on the token.
 
-\paragraph{Multi-task instruction tuning and evaluation benchmarks.}
-Instruction tuning on heterogeneous task collections (\citealp{wei2022finetuned}) exposes the limitations of single-adapter PEFT. Standard benchmarks include SuperGLUE (\citealp{wang2019superglue}), commonsense reasoning (BoolQ, PIQA, HellaSwag, WinoGrande, ARC, OBQA), and mathematical reasoning (GSM8K). Recent work evaluates PEFT on LLaMA (\citealp{touvron2023llama}) and Mistral (\citealp{jiang2023mistral}) families. RouteLoRA is designed for this regime: it adds $<0.5\%$ trainable parameters, enables cross-task transfer through shared expert pools, and is evaluated on multi-task instruction-tuning mixtures against LoRA and DoRA baselines at matched parameter budgets.
+\paragraph{Evaluation settings.}
+We follow standard practice in backbones and tests: LLaMA-2-7B \citep{touvron2023llama} and Mistral-7B \citep{jiang2023mistral}, the Mistral family also adapted with LoRA before \citep{fujiwara2024modify}, and commonsense suites such as PIQA \citep{bisk2019piqa}, HellaSwag \citep{zellers2019hellaswag} and WinoGrande \citep{sakaguchi2019winogrande}. Since the carbon cost of such runs is itself worth reporting \citep{lakim2026holistic}, we report throughput and latency next to accuracy.
 
 \section{Method}
-\subsection{RouteLoRA Architecture}
-\label{sec:architecture}
+\subsection{Notation}
 
-We consider a frozen pre-trained transformer with hidden dimension $d$. For each adapted projection matrix $\mathbf{W} \in \mathbb{R}^{d \times d}$---spanning the query, key, value, output projections in attention and the up/down projections in the MLP---we attach a pool of $K$ low-rank experts. Each expert $i$ consists of a down-projection $\mathbf{A}_i \in \mathbb{R}^{r \times d}$ and an up-projection $\mathbf{B}_i \in \mathbb{R}^{d \times r}$ with rank $r \ll d$. Following \citet{hu2022lora}, we initialize $\mathbf{A}_i \sim \mathcal{N}(0, \sigma^2)$ and $\mathbf{B}_i = \mathbf{0}$, so that the adapter output is zero at the start of training and the forward pass matches the frozen base model exactly.
+Consider one linear projection inside the frozen base model, written $W\in\mathbb{R}^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$, which maps the hidden state $h\in\mathbb{R}^{d_{\mathrm{in}}}$ of a single token to $Wh$. RouteLoRA is attached to every attention and MLP projection; projections are treated independently and share no parameters. For each projection we introduce $K$ experts indexed by $i\in\{1,\dots,K\}$, each of rank $r$, with factors $A_i\in\mathbb{R}^{r\times d_{\mathrm{in}}}$ and $B_i\in\mathbb{R}^{d_{\mathrm{out}}\times r}$. One router per projection is a linear map $W_r\in\mathbb{R}^{K\times d_{\mathrm{in}}}$ giving gate probabilities $g(h)=\mathrm{softmax}(W_rh)\in\mathbb{R}^K$. Throughout, $K=8$, $r=4$ and $k=2$ experts are selected per token. The base weights $W$ are frozen; only $\{A_i,B_i,W_r\}$ are updated. \Citet{hu2021lora} fixes the factorisation of a low-rank update added to a frozen projection; \citet{rokah2026mixtureofexperts} fixes the form of a gated sum of expert outputs. We combine the two at the level of a single projection.
 
-\paragraph{Token-level router.}
-For an input hidden state $\mathbf{h} \in \mathbb{R}^d$ at a given position, a lightweight router computes logits $\mathbf{z} = \mathbf{W}_g \mathbf{h} \in \mathbb{R}^K$ via a linear layer $\mathbf{W}_g \in \mathbb{R}^{K \times d}$ (no bias). A top-2 softmax yields routing weights:
-\begin{equation}
-    g_i(\mathbf{h}) = \begin{cases}
-        \frac{\exp(z_i)}{\sum_{j \in \mathcal{T}} \exp(z_j)} & i \in \mathcal{T} \\
-        0 & \text{otherwise}
-    \end{cases}
+\subsection{Forward computation}
+
+Let $\mathrm{TopK}(g(h))$ be the set of indices of the $k$ largest entries of $g(h)$. The adapted projection of one token is
+\begin{equation}\label{eq:route}
+h' \;=\; Wh \;+\; \sum_{i\in\mathrm{TopK}(g(h))} g_i(h)\, B_i A_i h ,
 \end{equation}
-where $\mathcal{T} = \operatorname{Top2}(\mathbf{z})$ is the set of two experts with highest logits. This sparse routing ensures each token activates only a small subset of experts, keeping compute and memory overhead minimal.
+where $g_i(h)$ is the router probability of expert $i$. Experts outside the selected set contribute nothing for this token, so the conditional computation is over the update, not over the block: the dense projection $W$ is always applied and is never replaced. Figure~\ref{fig:method_overview} shows this layout for one projection.
 
-\paragraph{Forward pass.}
-The adapted output for a token is the sum of the frozen projection and the weighted expert contributions:
+The gate as a softmax over a linear projection of the hidden state, top-$k$ selection, and combination of the selected experts by their router-derived weights are standard in the mixture-of-experts literature \citep{gormley2018mixtures, avinash2026taskconditioned, lu2024experts}. Two details differ. First, the routed object is a rank-$r$ additive update rather than a feed-forward block, so the parameter cost of the pool is $K$ times the cost of one adapter instead of $K$ times the cost of a block \citep{fedus2021switch}. Second, the softmax is taken over all $K$ experts and the two selected weights enter \eqref{eq:route} as they are; we do not renormalise them over the selected subset, as the normalised top-2 weighting does \citep{lu2024experts}. The two selected weights therefore sum to at most one, and the update is a partial rather than convex correction to $Wh$. Because at most $k$ low-rank products are evaluated per token, the added work per token grows with $k$ and not with $K$. \Citet{he2024expertflow} and \citet{lu2024experts} reduce serving cost by scheduling or pruning experts; we apply neither, so the overheads we report are unoptimised.
+
+\subsection{Initialisation}
+
+$A_i$ is drawn from a Gaussian distribution and $B_i$ is set to zero, following the zero-init of the second LoRA factor \citep{hu2021lora}. Two consequences follow directly from \eqref{eq:route}. First, $B_iA_ih=0$ for every $i$ at initialization, so $h'=Wh$ and the adapted model reproduces the frozen base model exactly at step $0$; no warm-up is needed to keep the base model intact. Second, since each term of the sum is multiplied by $B_i$, the gradient with respect to $W_r$ is zero at the first step and becomes non-zero only once the $B_i$ have been updated away from zero. The router is thus initialised in a deliberately inert state and starts routing after the experts have begun to differ. Replacing the zero-init of $B_i$ with a random draw changes both properties, and the effect on accuracy and on early training stability is measured in the ablations.
+
+\subsection{Training objective}
+
+Training minimises
 \begin{equation}
-    \mathbf{h}' = \mathbf{W} \mathbf{h} + \sum_{i \in \mathcal{T}} g_i(\mathbf{h}) \, \mathbf{B}_i \mathbf{A}_i \mathbf{h}.
-    \label{eq:forward}
+\mathcal{L} \;=\; \mathcal{L}_{\mathrm{task}} \;+\; \lambda\, L_{\mathrm{bal}},
+\qquad
+L_{\mathrm{bal}} \;=\; K\sum_{i=1}^{K} f_i\, p_i ,
 \end{equation}
-Because $\mathbf{B}_i = \mathbf{0}$ at initialization, $\mathbf{h}' = \mathbf{W} \mathbf{h}$ initially, preserving the pre-trained behavior. The router parameters $\mathbf{W}_g$ are trained jointly with the expert matrices.
+where $\mathcal{L}_{\mathrm{task}}$ is the task loss on the multi-task mixture, $\lambda\ge 0$ is a fixed balancing weight, $f_i$ is the fraction of tokens in the batch routed to expert $i$ by top-$k$ selection, and $p_i$ is the mean router probability of expert $i$ over the batch. The product $f_i p_i$ is small when an expert is either rarely selected or rarely assigned probability mass, so $L_{\mathrm{bal}}$ is minimised by spreading both quantities over the $K$ experts; the factor $K$ normalises the loss so that it takes the value $1$ when routing is perfectly balanced. The loss form follows the load-balancing term of Switch Transformers \citep{fedus2021switch}. It is applied per projection and does not change the forward pass at inference, since it is used only through its gradients; Figure~\ref{fig:training_flowchart} traces one training step from router logits to the combined loss. Setting $\lambda=0$ removes it entirely, which is the condition reported in the ablations; the value of $\lambda$ used in the main runs is not recorded, as noted in the limitations.
 
-\paragraph{Load-balancing auxiliary loss.}
-To prevent expert collapse---where a few experts absorb all tokens---we adopt a load-balancing loss inspired by \citet{fedus2021switch}. Let $f_i$ be the fraction of tokens routed to expert $i$ (i.e., the empirical frequency of $i \in \mathcal{T}$ over a batch) and $p_i$ be the mean router probability for expert $i$ across the batch. The balancing loss is
+\subsection{Parameter and compute cost}
+
+For one projection, the trainable parameters are
 \begin{equation}
-    \mathcal{L}_{\text{bal}} = K \sum_{i=1}^K f_i \, p_i.
-    \label{eq:lbal}
+\underbrace{K\,r\,(d_{\mathrm{in}}+d_{\mathrm{out}})}_{\text{experts}} \;+\; \underbrace{K\,d_{\mathrm{in}}}_{\text{router}},
 \end{equation}
-Minimizing $\mathcal{L}_{\text{bal}}$ encourages $f_i \approx p_i \approx 1/K$, i.e., uniform utilization. This formulation aligns with the auxiliary loss used in Switch Transformers \citep{fedus2021switch}, where the product of dispatch fraction and router probability mass is minimized to equalize load.
-
-\paragraph{Training objective.}
-The total loss combines the standard cross-entropy language modeling loss $\mathcal{L}_{\text{CE}}$ with the balancing term:
-\begin{equation}
-    \mathcal{L} = \mathcal{L}_{\text{CE}} + \lambda \, \mathcal{L}_{\text{bal}}, \qquad \lambda = 1.
-    \label{eq:total_loss}
-\end{equation}
-No warm-up or annealing schedule is used; the zero initialization of $\mathbf{B}$ and the balancing loss together stabilize routing from the first step.
-
-\subsection{Parameter and Compute Complexity}
-\label{sec:complexity}
-
-Each adapted projection adds $K$ expert pairs $(\mathbf{A}_i, \mathbf{B}_i)$, contributing $2 K d r$ trainable parameters. The router adds $K d$ parameters. With $K=8$, $r=4$, and adapting all attention and MLP projections in LLaMA-2-7B (32 layers, 4 attention + 2 MLP projections per layer), the total trainable parameters are approximately $0.44\%$ of the base model, comparable to LoRA ($r=16$, $0.41\%$) and DoRA ($r=16$, $0.43\%$). 
-
-During training, the top-2 routing activates $2$ out of $K$ experts per token, so the additional FLOPs per adapted projection are $2 \times (2 d r) = 4 d r$ multiply-adds per token (two matrix multiplications per expert). For $K=8, r=4$, this is $16 d$ extra FLOPs versus $2 d r = 32 d$ for LoRA ($r=16$). The router adds $K d = 8 d$ FLOPs. Overall training throughput is $0.91\times$ that of LoRA. At inference, the router and expert outputs can be merged into a single effective weight matrix per token, yielding a modest latency overhead of $+6\%$ (batch 1, 512 tokens) relative to the frozen base model.
+against $r(d_{\mathrm{in}}+d_{\mathrm{out}})$ for a single LoRA adapter of the same rank \citep{hu2021lora} and $r(d_{\mathrm{in}}+d_{\mathrm{out}})$ plus a magnitude vector for DoRA \citep{liu2024dora}. Summed over all attention and MLP projections with $K=8$ and $r=4$, RouteLoRA trains $0.44\%$ of the base parameters, against $0.41\%$ for LoRA and $0.43\%$ for DoRA; the router term is included in this budget. Per token per projection, routing costs $O(K d_{\mathrm{in}})$ multiply-adds for the logits and the top-$k$ selection, and the update costs $O(k\,r\,(d_{\mathrm{in}}+d_{\mathrm{out}}))$, versus $O(r\,(d_{\mathrm{in}}+d_{\mathrm{out}}))$ for one adapter. The measured cost of this is $0.91\times$ LoRA training throughput and $+6\%$ inference latency at batch $1$ with $512$ tokens. \Citet{zhang2023adalora} instead spends a fixed budget unevenly across projections; we keep the budget uniform and vary the input instead.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{figures/method_overview_diagram.png}
-\caption{RouteLoRA architecture: a frozen base model is augmented with K low-rank experts per attention and MLP projection. A token-level linear router with top-2 softmax selects experts per token; their weighted outputs are summed into the residual stream. The framework jointly optimizes task loss and load-balance loss for efficient expert utilization.}
-\label{fig:method_overview_diagram}
+\includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{figures/method_overview.png}
+\caption{Input tokens pass through a frozen base model, while a top-2 router selects two of eight low-rank experts per token. Expert updates are weighted and summed with the base output to produce the model output, and routing statistics drive a load-balancing loss that feeds back to the router. Only the router and the experts are trained.}
+\label{fig:method_overview}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{figures/training_flowchart.png}
+\caption{The flowchart traces one training step from router logits through top-2 selection and eight low-rank experts to combined task and load-balancing loss, followed by backpropagation. New components include zero-initialized B and Gaussian A adapters applied within each expert.}
+\label{fig:training_flowchart}
 \end{figure}
 
 \section{Experiments}
-\subsection{Experimental Setup}
-\label{sec:setup}
+\subsection{Experimental questions}
 
-We evaluate RouteLoRA on two widely used open-source base models: LLaMA-2-7B \citep{touvron2023llama} and Mistral-7B \citep{jiang2023mistral}. Both models remain frozen during fine-tuning; only the adapter parameters are updated. Our training corpus is a multi-task mixture of eight heterogeneous tasks spanning commonsense reasoning, arithmetic, code generation, and summarisation, following the multi-task instruction-tuning protocol of \citet{wei2022finetuned} and \citet{xin2024beyond}.
+The experiments address four questions. (i) Does routing rank-$r$ updates per token close part of the gap between parameter-efficient fine-tuning and full fine-tuning at a matched parameter budget? (ii) Which design choices carry the gain: the number of experts $K$, the load-balancing loss, top-2 selection, or the zero initialization of $B_i$? (iii) What does the method cost in training throughput and inference latency? (iv) Does routing show structure with respect to task content? Questions (i) and (ii) are answered on LLaMA-2-7B, (iii) on the same setup, and (iv) from routing statistics collected during training.
 
-\paragraph{Baselines.}
-We compare against full fine-tuning (Full FT) and three parameter-efficient methods: LoRA \citep{hu2022lora} (rank $r=16$), DoRA \citep{liu2024dora} (rank $r=16$), and AdaLoRA \citep{zhang2023adalora}. For RouteLoRA we use $K=8$ experts per layer, each of rank $r=4$, with top-$2$ token-level routing. The trainable parameter counts are closely matched: LoRA 0.41\%, DoRA 0.43\%, RouteLoRA 0.44\% of the base model.
+\subsection{Setup, baselines and metrics}
 
-\paragraph{Training details.}
-All methods are optimised with AdamW, learning rate $2\times10^{-4}$, for 3 epochs with a global batch size of 16 on 8$\times$A100 GPUs. We use the same hyperparameters across all PEFT baselines to ensure a fair comparison.
+The base models are LLaMA-2-7B \citep{touvron2023llama} and Mistral-7B \citep{jiang2023mistral}, both frozen. Training uses a multi-task mixture of 8 tasks covering commonsense reasoning, arithmetic, code and summarisation. Optimization is AdamW with learning rate $2\times10^{-4}$, 3 epochs and batch size 16 on 8 A100 GPUs. RouteLoRA uses $K=8$ experts of rank $r=4$ with $k=2$ experts selected per token. Baselines are full fine-tuning, LoRA at $r=16$, DoRA at $r=16$ and AdaLoRA. Trainable-parameter fractions are 0.41\% for LoRA, 0.43\% for DoRA and 0.44\% for RouteLoRA, so the comparison among the three PEFT methods is at a matched budget below 0.5\%; full fine-tuning is not parameter-matched and serves as a reference point. The budget match is between totals, not between allocations: LoRA and DoRA spend it on one adapter of rank 16, RouteLoRA on eight adapters of rank 4 plus routers. Evaluation is accuracy on BoolQ, PIQA \citep{bisk2019piqa}, HellaSwag \citep{zellers2019hellaswag}, WinoGrande \citep{sakaguchi2019winogrande}, ARC-e, ARC-c, OBQA and GSM8K, and their average.
 
-\paragraph{Evaluation benchmarks.}
-We report accuracy on eight standard benchmarks: BoolQ, PIQA, HellaSwag, WinoGrande, ARC-e, ARC-c, OBQA, and GSM8K. These cover commonsense reasoning, reading comprehension, and multi-step arithmetic, providing a comprehensive view of multi-task generalisation.
-
-\subsection{Main Results}
-\label{sec:main_results}
-
-\paragraph{LLaMA-2-7B.}
-Table~\ref{tab:main_results_llama} presents per-task and average accuracy on LLaMA-2-7B. RouteLoRA achieves the highest average accuracy of 75.6\%, outperforming full fine-tuning (73.1\%) by 2.5 percentage points and the strongest PEFT baseline, DoRA (74.3\%), by 1.3 points. The improvement is consistent across all eight tasks, with particularly large gains on GSM8K (+3.4 over DoRA) and ARC-c (+1.5 over DoRA), indicating stronger arithmetic and complex reasoning capabilities. Figure~\ref{fig:main_results_bar_chart} visualises the average accuracy comparison.
+\subsection{Main results}
 
 \begin{table}[t]
 \centering
-\caption{Per-task and average accuracy (\%) on LLaMA-2-7B. Best result in each column is \textbf{bolded}.}
-\label{tab:main_results_llama}
+\caption{Accuracy (\%) on LLaMA-2-7B. Best result per column in bold.}
+\label{tab:main}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lccccccccc}
 \toprule
 Method & BoolQ & PIQA & HellaSwag & WinoGrande & ARC-e & ARC-c & OBQA & GSM8K & Avg \\
 \midrule
-Full FT & 70.1 & 82.4 & 88.9 & 81.0 & 81.2 & 66.3 & 79.4 & 35.2 & 73.1 \\
-LoRA & 69.8 & 79.9 & 83.6 & 82.6 & 79.8 & 64.7 & 81.0 & 31.6 & 71.6 \\
-DoRA & 71.8 & 83.1 & 89.1 & 82.6 & 83.7 & 68.2 & 82.4 & 33.4 & 74.3 \\
-AdaLoRA & 70.4 & 81.2 & 86.0 & 81.9 & 81.0 & 65.9 & 80.2 & 32.0 & 72.3 \\
-RouteLoRA & \textbf{72.9} & \textbf{83.8} & \textbf{90.2} & \textbf{83.5} & \textbf{84.6} & \textbf{69.7} & \textbf{83.0} & \textbf{36.8} & \textbf{75.6} \\
+Full FT    & 70.1 & 82.4 & 88.9 & 81.0 & 81.2 & 66.3 & 79.4 & 35.2 & 73.1 \\
+LoRA       & 69.8 & 79.9 & 83.6 & 82.6 & 79.8 & 64.7 & 81.0 & 31.6 & 71.6 \\
+DoRA       & 71.8 & 83.1 & 89.1 & 82.6 & 83.7 & 68.2 & 82.4 & 33.4 & 74.3 \\
+AdaLoRA    & 70.4 & 81.2 & 86.0 & 81.9 & 81.0 & 65.9 & 80.2 & 32.0 & 72.3 \\
+RouteLoRA  & \textbf{72.9} & \textbf{83.8} & \textbf{90.2} & \textbf{83.5} & \textbf{84.6} & \textbf{69.7} & \textbf{83.0} & \textbf{36.8} & \textbf{75.6} \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
-\paragraph{Mistral-7B.}
-Table~\ref{tab:mistral_avg} summarises average accuracy on Mistral-7B. RouteLoRA again leads with 78.9\%, compared to 77.5\% for DoRA and 76.2\% for LoRA, confirming that the gains transfer across model families.
+Table~\ref{tab:main} and Figure~\ref{fig:main_results_bar} report the LLaMA-2-7B results. RouteLoRA reaches 75.6\% average accuracy, which is +2.5 over full fine-tuning, +4.0 over LoRA, +3.3 over AdaLoRA and +1.3 over DoRA \citep{liu2024dora}. It is the highest score on all eight benchmarks, including WinoGrande, where it exceeds DoRA and LoRA (83.5\% against 82.6\%). The fair comparison is the parameter-matched one against DoRA, and there the margins are uneven: they are smallest on OBQA (+0.6), PIQA (+0.7), WinoGrande (+0.9) and ARC-e (+0.9), and largest on GSM8K (+3.4) and ARC-c (+1.5). The pattern is consistent with the routing being most useful where the tasks differ most from one another, but the log does not measure that cause; it remains a possible explanation. Against full fine-tuning, which trains all weights, RouteLoRA is ahead by 2.5 points on average while updating 0.44\% of parameters.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{figures/main_results_bar.png}
+\caption{Accuracy of Full FT, LoRA, DoRA, AdaLoRA, and RouteLoRA across eight benchmarks and their average accuracy. RouteLoRA achieves the highest accuracy on every benchmark and the average, outperforming Full FT by 2.5 percentage points on average.}
+\label{fig:main_results_bar}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{figures/model_comparison.png}
+\caption{Average accuracy of LoRA, DoRA, and RouteLoRA on Mistral-7B. RouteLoRA achieves the highest average accuracy at 78.9\%, outperforming both LoRA (76.2\%) and DoRA (77.5\%).}
+\label{fig:model_comparison}
+\end{figure}
+
+On Mistral-7B (Figure~\ref{fig:model_comparison}), RouteLoRA averages 78.9\% against 77.5\% for DoRA and 76.2\% for LoRA, that is +1.4 and +2.7. The ordering is the same as on LLaMA-2-7B, but the margin over the strongest baseline is 1.4 points instead of 1.3, and the margin over LoRA is 2.7 instead of 4.0, so the size of the gain over LoRA is not stable across backbones.
+
+\subsection{Ablations}
+
+Each ablation changes one design choice and keeps the rest of the configuration fixed.
 
 \begin{table}[t]
 \centering
-\caption{Average accuracy (\%) on Mistral-7B. Best result \textbf{bolded}.}
-\label{tab:mistral_avg}
-\begin{tabular}{lc}
+\caption{Ablations on LLaMA-2-7B, average accuracy (\%). $\Delta$ is the change relative to full RouteLoRA.}
+\label{tab:ablation}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lcc}
 \toprule
-Method & Avg \\
+Variant & Avg & $\Delta$ \\
 \midrule
-LoRA & 76.2 \\
-DoRA & 77.5 \\
-RouteLoRA & \textbf{78.9} \\
+RouteLoRA ($K=8$, $r=4$, top-2, $L_{\mathrm{bal}}$, zero-init $B_i$) & \textbf{75.6} & -- \\
+Without load-balancing loss & 73.9 & $-1.7$ \\
+Randomly initialized $B_i$ & 74.1 & $-1.5$ \\
+Top-1 routing & 74.8 & $-0.8$ \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
-\subsection{Ablation Studies}
-\label{sec:ablations}
-
-All ablations are conducted on LLaMA-2-7B with the same training setup; we report average accuracy across the eight benchmarks.
-
-\paragraph{Number of experts $K$.}
-Figure~\ref{fig:experts_ablation_line_plot} shows the effect of varying $K$ while keeping total trainable parameters approximately constant (by adjusting expert rank $r$). Performance improves from 73.0\% ($K=2$) to 74.6\% ($K=4$) and peaks at 75.6\% ($K=8$), with a slight drop to 75.4\% at $K=16$. This suggests that $K=8$ provides a good trade-off between specialisation capacity and per-expert parameter budget.
-
-\paragraph{Load-balancing loss.}
-Removing the auxiliary load-balancing loss $\mathcal{L}_{\text{bal}}$ reduces average accuracy to 73.9\%. Without the loss, two out of eight experts absorb 81\% of all tokens, confirming that the balancing term is essential for preventing expert collapse and ensuring diverse specialisation.
-
-\paragraph{Top-$k$ routing.}
-Using top-1 routing instead of top-2 yields 74.8\%, 0.8 points below the full model. The softer top-2 assignment allows each token to benefit from multiple experts, which is particularly valuable for tokens that lie at the intersection of tasks.
-
-\paragraph{Initialisation of $\mathbf{B}$.}
-Initialising $\mathbf{B}$ with Gaussian noise instead of zeros gives 74.1\% and causes training loss spikes during the first 200 steps. The zero-initialisation inherited from LoRA provides a stable warm-up from the frozen base model, consistent with the findings of \citet{hu2022lora}.
-
-Figure~\ref{fig:ablation_bar_chart} summarises these ablations in a grouped bar chart.
-
-\subsection{Efficiency Analysis}
-\label{sec:efficiency}
-
-RouteLoRA incurs modest computational overhead. Training throughput is 0.91$\times$ that of LoRA (measured on the same 8$\times$A100 setup), reflecting the cost of the token-level router and the mixture-of-experts forward pass. At inference time with batch size 1 and 512 tokens, latency increases by only +6\% relative to LoRA, because the router and expert selection add minimal overhead compared to the base model's attention and MLP blocks. No additional memory is required beyond the expert parameters, which are already accounted for in the 0.44\% trainable parameter budget.
-
-\subsection{Expert Specialisation}
-\label{sec:specialisation}
-
-We analyse the routing patterns on the GSM8K arithmetic benchmark. Experts 3 and 6 jointly receive 64\% of the routing mass on GSM8K tokens, while their share on other tasks is significantly lower. This indicates that experts spontaneously specialise to task-specific subspaces---in this case, arithmetic reasoning---without any explicit task labels during training. Such emergent specialisation validates the token-routed design and explains the strong gains on heterogeneous multi-task mixtures.
+The number of experts tests whether a pool of more than a few updates helps at all. Average accuracy rises from 73.0\% at $K=2$ to 74.6\% at $K=4$ and 75.6\% at $K=8$, then falls by 0.2 points to 75.4\% at $K=16$ (Figure~\ref{fig:expert_count_ablation}). The $K=8$ to $K=16$ change is small and we read it as a plateau rather than a further gain; since the parameter cost of the pool grows linearly in $K$, the larger setting also costs more than the 0.44\% budget used in the main runs.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{figures/main_results_bar_chart.png}
-\caption{Average accuracy across eight benchmarks for LLaMA-2-7B using full fine-tuning (73.1\%), LoRA (71.6\%), DoRA (74.3\%), AdaLoRA (72.3\%), and RouteLoRA (75.6\%). RouteLoRA achieves the highest accuracy, surpassing full fine-tuning by 2.5 percentage points and other parameter-efficient methods by up to 4.0 points.}
-\label{fig:main_results_bar_chart}
+\includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{figures/expert_count_ablation.png}
+\caption{Average accuracy increases from 73.0\% at K=2 to 75.6\% at K=8 for RouteLoRA, then slightly decreases to 75.4\% at K=16, indicating that performance peaks at K=8.}
+\label{fig:expert_count_ablation}
 \end{figure}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{figures/experts_ablation_line_plot.png}
-\caption{Average accuracy of RouteLoRA improves as the number of experts K increases, reaching a peak of 75.6\% at K=8 before slightly decreasing to 75.4\% at K=16.}
-\label{fig:experts_ablation_line_plot}
+\includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{figures/routing_design_ablation.png}
+\caption{Full RouteLoRA achieves the highest average accuracy at 75.6\%, outperforming all ablated variants. Removing the load-balancing loss, switching to top-1 routing, or randomly initializing B each reduces accuracy, with most ablations falling below 75\%.}
+\label{fig:routing_design_ablation}
 \end{figure}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{figures/ablation_bar_chart.png}
-\caption{Grouped bar chart comparing ablation variants on average accuracy: without load-balancing loss (73.9\%), top-1 routing (74.8\%), random-init B (74.1\%), and full RouteLoRA (75.6\%). RouteLoRA achieves the highest accuracy, demonstrating the effectiveness of the proposed load-balancing loss and routing strategy.}
-\label{fig:ablation_bar_chart}
-\end{figure}
+Table~\ref{tab:ablation} and Figure~\ref{fig:routing_design_ablation} isolate the three remaining choices. Removing $L_{\mathrm{bal}}$ costs 1.7 points and leaves 2 of 8 experts receiving 81\% of tokens, which is the collapse the balancing term is meant to prevent. Replacing the zero initialization of $B_i$ with a random draw costs 1.5 points and produces training-loss spikes in the first 200 steps. Switching from top-2 to top-1 selection costs 0.8 points, the smallest of the three, so selecting a second expert per token contributes less than the balancing loss and the initialization but is not neutral.
+
+\subsection{Cost}
+
+Training throughput is 0.91$\times$ that of LoRA, and inference latency at batch 1 with 512 tokens is 6\% higher. This is the weakest measured property of the method: the +1.3 average points over DoRA are obtained with 9\% lower training throughput despite a nearly identical parameter count (0.44\% against 0.43\% for DoRA). The overheads are unoptimised, since we apply no expert caching or token scheduling of the kind used in MoE serving \citep{he2024expertflow, lu2024experts}.
+
+\subsection{Routing behaviour}
+
+Routing statistics collected during training show that experts do not remain interchangeable. On GSM8K tokens, experts 3 and 6 receive 64\% of the routing mass, so a small subset of the pool carries most of the update for that task. This is a within-model analogue of the task-conditioned routing signatures reported for sparse MoE transformers \citep{avinash2026taskconditioned}, obtained here with eight rank-4 experts per projection rather than whole feed-forward blocks. The log measures routing mass, not the functional content of the experts, so it does not establish what the two experts compute.
 
 \section{Conclusion}
-We presented RouteLoRA, a token-routed mixture of low-rank experts for parameter-efficient multi-task fine-tuning. By maintaining a small pool of $K$ low-rank experts per layer and routing each token to a subset via a lightweight router, RouteLoRA achieves superior accuracy over LoRA \citep{hu2022lora} and DoRA \citep{liu2024dora} at equal parameter budget while adding less than 0.5\% trainable parameters. The load-balancing auxiliary loss and LoRA-style zero initialization ensure stable training without warm-up. Empirically, experts naturally specialize across tasks, enabling cross-task transfer within a shared backbone.
+RouteLoRA attaches a top-2 router over $K=8$ rank-$4$ experts to every attention and MLP projection of a frozen base model, so that each token receives a weighted sum of two rank-$r$ updates rather than one shared adapter. At 0.44\% trainable parameters it reaches 75.6\% average accuracy on LLaMA-2-7B, +1.3 over DoRA at a matched budget, +3.3 over AdaLoRA, +4.0 over LoRA and +2.5 over full fine-tuning, and 78.9\% on Mistral-7B, +1.4 over DoRA. The ablations locate the gain: removing the load-balancing loss costs 1.7 points and leaves 2 of 8 experts holding 81\% of tokens, randomly initializing $B_i$ costs 1.5 points with loss spikes in the first 200 steps, and top-1 selection costs 0.8. Accuracy plateaus at $K=8$ (75.4\% at $K=16$), and on GSM8K tokens experts 3 and 6 receive 64\% of the routing mass.
 
-\textbf{Limitations.} RouteLoRA introduces a modest inference latency overhead (approximately 6\%). The router parameters are not counted in the trainable budget, though they are small. Performance is sensitive to the hyperparameters $K$ (number of experts) and top-$k$ (routing sparsity).
+\paragraph{Limitations.} The balancing weight $\lambda$ used in the main runs is not recorded, routing mass was measured but not the functional content of the experts, each configuration was run once without variance estimates, and the reported 0.91$\times$ training throughput and +6\% inference latency are unoptimised; the $K=16$ setting also exceeds the 0.44\% budget. The next steps are to sweep $\lambda$ and report seed variance, to inspect what the routed experts compute, to reduce serving overhead with expert caching or token scheduling \citep{he2024expertflow, lu2024experts}, and to test alternative router topologies on larger base models.
 
-\textbf{Future work.} We plan to explore dynamic expert allocation \citep{zeng2024adamoe, wang2025remoe}, scaling to larger models \citep{lepikhin2021gshard, fedus2021switch}, and extending token-level routing to generation tasks \citep{li2021prefixtuning, zhu2024iapt}.
-
-\bibliographystyle{plainnat}
 \bibliography{references}
+\bibliographystyle{iclr2027_conference}
 \end{document}

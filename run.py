@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 
+from orchestra.formats import FORMATS
 from orchestra.llm import load_dotenv
 from orchestra.pipeline import PaperOrchestra
 
@@ -28,6 +29,7 @@ def main():
                     help="folder with idea.md, experimental_log.md, [guidelines.md, template.tex, figures/]")
     ap.add_argument("--out", default=None, help="output folder (default runs/<timestamp>)")
     ap.add_argument("--config", default="config.json")
+    ap.add_argument("--format", default=None, choices=list(FORMATS), help="paper format (default: the one in the config)")
     ap.add_argument("--resume", action="store_true", help="reuse cached steps from --out")
     ap.add_argument("--cutoff", default=None, help="only cite papers published before YYYY-MM-DD")
     ap.add_argument("--approve-outline", action="store_true", help="pause after the outline for your approval")
@@ -37,6 +39,8 @@ def main():
     cfg = json.loads(Path(a.config).read_text(encoding="utf-8"))
     if a.cutoff:
         cfg["cutoff_date"] = a.cutoff
+    if a.format:
+        cfg["format"] = a.format
     if a.approve_outline:
         cfg["approve_outline"] = True
     out = Path(a.out or f"runs/{time.strftime('%Y%m%d-%H%M%S')}")

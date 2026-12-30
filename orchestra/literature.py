@@ -7,15 +7,19 @@ anti-hallucination step.
 """
 from __future__ import annotations
 
+import html
 import os
 import re
 import threading
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, wait
 from difflib import SequenceMatcher
 
 import requests
+
+from .net import wait_online
 
 UA = {"User-Agent": "open-paper-orchestra/0.1"}
 
@@ -37,6 +41,8 @@ class _RateLimiter:
 _s2_rl = _RateLimiter(1.1)
 _oa_rl = _RateLimiter(0.15)
 _arxiv_rl = _RateLimiter(3.0)
+_cr_rl = _RateLimiter(1.1)
+_closed: dict[str, float] = {}  # index -> time from which it may be asked again
 
 
 def _norm(t: str) -> str:
@@ -48,16 +54,22 @@ def title_ratio(a: str, b: str) -> float:
     return SequenceMatcher(None, _norm(a), _norm(b)).ratio() * 100
 
 
-def _get(url, params=None, headers=None, rl=None, tries=3):
+def _get(url, params=None, headers=None, rl=None, tries=3, index=""):
     for i in range(tries):
+        if _closed.get(index, 0) > time.time():
+            return None  # it refused us a moment ago; the other indexes answer meanwhile
         if rl:
             rl.wait()
         try:
             r = requests.get(url, params=params, headers={**UA, **(headers or {})}, timeout=30)
-        except requests.RequestException:
-            time.sleep(2 * (i + 1))
+        except requests.RequestException as e:
+            if not (isinstance(e, requests.ConnectionError) and wait_online()):
+                time.sleep(2 * (i + 1))
             continue
         if r.status_code == 429:
+            if index and ("budget" in r.text or i == tries - 1):  # today's free amount is used up, or a shared limit is full
+                _closed[index] = time.time() + (3600 if "budget" in r.text else 90)
+                return None
             time.sleep(3 * (i + 1))
             continue
         if r.ok:
@@ -68,7 +80,6 @@ def _get(url, params=None, headers=None, rl=None, tries=3):
 
 # ----------------------------------------------------------- Semantic Scholar
 S2_FIELDS = "paperId,title,abstract,year,venue,authors,externalIds,publicationDate,citationCount"
-_s2_disabled = False  # set when unauthenticated S2 keeps rate-limiting us
 
 
 def _s2_paper(p: dict) -> dict:
@@ -84,16 +95,11 @@ def _s2_paper(p: dict) -> dict:
 
 
 def s2_search(query: str, limit: int = 10) -> list[dict]:
-    global _s2_disabled
-    if _s2_disabled:
-        return []
     key = os.environ.get("SEMANTIC_SCHOLAR_API_KEY")
     r = _get("https://api.semanticscholar.org/graph/v1/paper/search",
              params={"query": query, "limit": limit, "fields": S2_FIELDS},
-             headers={"x-api-key": key} if key else None, rl=_s2_rl, tries=2 if not key else 4)
+             headers={"x-api-key": key} if key else None, rl=_s2_rl, tries=2 if not key else 4, index="" if key else "s2")
     if r is None:
-        if not key:
-            _s2_disabled = True  # shared unauthenticated pool is saturated; use OpenAlex
         return []
     return [_s2_paper(p) for p in r.json().get("data") or [] if p.get("paperId")]
 
@@ -128,20 +134,60 @@ def _oa_paper(w: dict) -> dict:
     }
 
 
+def _oa_key() -> dict:
+    """A free key gives this project its own daily amount. Without one, everybody behind the same address shares one."""
+    return {name: os.environ[env] for env, name in (("OPENALEX_API_KEY", "api_key"), ("OPENALEX_MAILTO", "mailto"))
+            if os.environ.get(env)}
+
+
 def openalex_search(query: str, limit: int = 10) -> list[dict]:
-    params = {"search": query, "per-page": limit}
-    if os.environ.get("OPENALEX_MAILTO"):
-        params["mailto"] = os.environ["OPENALEX_MAILTO"]
-    r = _get("https://api.openalex.org/works", params=params, rl=_oa_rl)
+    r = _get("https://api.openalex.org/works", rl=_oa_rl, index="openalex",
+             params={"search": query, "per-page": limit, **_oa_key()})
     if r is None:
         return []
     return [_oa_paper(w) for w in r.json().get("results") or [] if w.get("title")]
 
 
+# ------------------------------------------------------------------ Crossref
+def _cr_paper(w: dict) -> dict:
+    parts = ((w.get("issued") or {}).get("date-parts") or [[None]])[0]
+    date = "-".join(f"{int(x):02d}" for x in (parts + [1, 1])[:3]) if parts and parts[0] else None
+    doi = w.get("DOI")
+    arx = re.match(r"10\.48550/arxiv\.(\d{4}\.\d{4,5})", doi or "", flags=re.I)
+    clean = lambda t: " ".join(html.unescape(re.sub(r"<[^>]+>", " ", t or "")).split())  # noqa: E731
+    return {
+        "id": "cr:" + str(doi), "title": clean((w.get("title") or [""])[0]),
+        "abstract": re.sub(r"^Abstract\s+", "", clean(w.get("abstract"))), "year": parts[0] if parts else None, "date": date,
+        "venue": clean((w.get("container-title") or [""])[0]),
+        "authors": [" ".join(x for x in (a.get("given"), a.get("family")) if x) for a in w.get("author") or []],
+        "doi": doi, "arxiv": arx.group(1) if arx else None, "citations": w.get("is-referenced-by-count") or 0,
+        "source": "crossref",
+    }
+
+
+CR_TYPES = {"journal-article", "proceedings-article", "posted-content", "book-chapter", "book", "monograph"}
+
+
+def crossref_search(query: str, limit: int = 10) -> list[dict]:
+    """The register behind most DOIs: IEEE, ACM, Springer, Elsevier. No key needed. Many records have no abstract."""
+    r = _get("https://api.crossref.org/works", rl=_cr_rl, index="crossref", params={
+        "query.bibliographic": query, "rows": limit * 2,
+        "select": "DOI,title,author,issued,container-title,abstract,is-referenced-by-count,type"})
+    if r is None:
+        return []
+    items = [w for w in r.json()["message"]["items"] if w.get("type") in CR_TYPES and w.get("title") and w.get("author")]
+    return [_cr_paper(w) for w in items[:limit]]
+
+
 # --------------------------------------------------------------------- arXiv
-def arxiv_search(query: str, limit: int = 10) -> list[dict]:
-    r = _get("http://export.arxiv.org/api/query",
-             params={"search_query": f"all:{query}", "max_results": limit}, rl=_arxiv_rl)
+def arxiv_search(query: str, limit: int = 10, field: str = "all", newest: bool = False) -> list[dict]:
+    """field: "all", "ti" (title) or "id" (arXiv numbers). newest: latest papers first instead of best match."""
+    params = {"id_list": query} if field == "id" else {"search_query": f"{field}:{query}"}
+    if newest:
+        words = [w for w in re.findall(r"[A-Za-z0-9-]+", query) if len(w) > 3][:4]
+        params = {"search_query": " AND ".join(f"abs:{w}" for w in words), "sortBy": "submittedDate",
+                  "sortOrder": "descending"}
+    r = _get("http://export.arxiv.org/api/query", params={**params, "max_results": limit}, rl=_arxiv_rl)
     if r is None:
         return []
     ns = {"a": "http://www.w3.org/2005/Atom"}
@@ -160,16 +206,17 @@ def arxiv_search(query: str, limit: int = 10) -> list[dict]:
 
 
 # ------------------------------------------------------------------- unified
-def search(query: str, limit: int = 8) -> list[dict]:
-    """Ask all three indexes and merge the answers. Each one misses papers the others have: OpenAlex is strong on
-    published work, arXiv on the newest preprints."""
-    found = []
-    for fn in (s2_search, openalex_search, arxiv_search):
-        try:
-            found.append(fn(query, limit))
-        except Exception:
-            found.append([])
-    return merge(p for res in found for p in res)
+def search(query: str, limit: int = 8, patience: float | None = None) -> list[dict]:
+    """Ask all four indexes at the same time and merge the answers. Each one misses papers the others have: OpenAlex is
+    strong on published work, Crossref on IEEE and ACM, arXiv on the newest preprints. With `patience`, answers that need
+    longer are left out, so that a person at the screen does not wait for the slowest index."""
+    pool = ThreadPoolExecutor(4)
+    jobs = [pool.submit(fn, query, limit) for fn in (s2_search, openalex_search, arxiv_search, crossref_search)]
+    done, _late = wait(jobs, timeout=patience)
+    if not any(j.result() for j in done if not j.exception()):
+        done, _late = wait(jobs, timeout=patience and patience * 2)  # nothing yet: better late than empty
+    pool.shutdown(wait=False)
+    return merge(p for j in jobs if j in done and not j.exception() for p in j.result())
 
 
 def merge(papers) -> list[dict]:
@@ -197,8 +244,10 @@ def merge(papers) -> list[dict]:
 
 def verify_title(title: str, min_ratio: float = 70.0) -> dict | None:
     """Look a (possibly LLM-recalled) title up in real indexes."""
-    best, best_r = None, 0.0
-    for fn in (s2_search, openalex_search):
+    best, best_r, same = None, 0.0, []
+    in_title = re.sub(r'["\\]', " ", title)
+    for fn in (s2_search, openalex_search, lambda _t, n: arxiv_search(f'"{in_title}"', n, field="ti"),
+               crossref_search):
         try:
             cands = fn(title, 5)
         except Exception:
@@ -207,9 +256,72 @@ def verify_title(title: str, min_ratio: float = 70.0) -> dict | None:
             r = title_ratio(title, c["title"])
             if r > best_r:
                 best, best_r = c, r
-        if best_r >= 90:
-            break
+            if r >= 90:
+                same.append(c)
+        if any(len(c.get("abstract") or "") >= 50 for c in same):
+            break  # a record without a summary is not enough: nothing could be checked against it
+    if same:
+        same.sort(key=lambda c: -len(c.get("abstract") or "") if best_r < 98 else -title_ratio(title, c["title"]))
+        best = merge([{**c, "title": same[0]["title"]} for c in same])[0]
     return best if best and best_r >= min_ratio else None
+
+
+# ------------------------------------------------- references the author brings
+def parse_references(text: str) -> list[dict]:
+    """Read BibTeX (what Google Scholar gives under Cite > BibTeX) or one title, DOI or arXiv link per line."""
+    out = []
+    if re.search(r"^\s*@\w+\s*\{", text or "", flags=re.M):
+        for entry in re.split(r"(?m)^\s*(?=@\w+\s*\{)", text):
+            def field(name, entry=entry):
+                m = re.search(rf"\b{name}\s*=\s*", entry, flags=re.I)
+                if not m:
+                    return ""
+                rest = entry[m.end():]
+                if rest[:1] == "{":
+                    depth = 0
+                    for i, ch in enumerate(rest):
+                        depth += (ch == "{") - (ch == "}")
+                        if depth == 0:
+                            return " ".join(re.sub(r"[{}]", "", rest[1:i]).split())
+                m = re.match(r'"([^"]*)"|(\w+)', rest)
+                return " ".join((m.group(1) or m.group(2) or "").split()) if m else ""
+            if field("title"):
+                ids = " ".join(field(f) for f in ("journal", "eprint", "url", "note", "howpublished"))
+                arx = re.search(r"(?<!\d)(\d{4}\.\d{4,5})(?!\d)", ids)
+                out.append({"title": field("title"), "doi": field("doi") or None, "arxiv": arx.group(1) if arx else None})
+        return out
+    for line in (text or "").splitlines():
+        line = line.strip(" -*\t")
+        doi, arx = re.search(r"\b10\.\d{4,9}/\S+", line), re.search(r"arxiv\S*?(\d{4}\.\d{4,5})", line, flags=re.I)
+        if doi or arx:
+            out.append({"title": "", "doi": doi.group(0).rstrip(".,)") if doi else None, "arxiv": arx.group(1) if arx else None})
+        elif len(line) > 12:
+            out.append({"title": line, "doi": None, "arxiv": None})
+    return out
+
+
+def find_reference(ref: dict) -> dict | None:
+    """The indexed record of a paper the author named. Without one we have no abstract, so nothing to check a claim against."""
+    p = None
+    if ref.get("arxiv"):
+        p = next(iter(arxiv_search(ref["arxiv"], 1, field="id")), None)
+    if p is None and ref.get("doi"):
+        r = _get(f"https://api.openalex.org/works/doi:{ref['doi']}", params=_oa_key(), rl=_oa_rl, index="openalex")
+        p = _oa_paper(r.json()) if r is not None else None
+        if p is None:
+            r = _get(f"https://api.crossref.org/works/{ref['doi']}", rl=_cr_rl, index="crossref")
+            p = _cr_paper(r.json()["message"]) if r is not None else None
+    if p is not None and ref.get("title") and title_ratio(ref["title"], p["title"]) < 60:
+        p = None  # the number belongs to another paper
+    if (p is None or len(p.get("abstract") or "") < 50) and (ref.get("title") or p):
+        p = verify_title(ref.get("title") or p["title"], 85) or p
+    return p
+
+
+def scholar_url(title: str) -> str:
+    """A link for people. Google Scholar has no API and its rules do not allow programs to search it."""
+    from urllib.parse import quote_plus
+    return "https://scholar.google.com/scholar?q=" + quote_plus(f'"{title}"')
 
 
 def passes_filters(p: dict, cutoff: str | None) -> bool:

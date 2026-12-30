@@ -7,8 +7,7 @@ matplotlib. Two spec types:
 chart:   {"type": "grouped_bar"|"bar"|"line"|"scatter", "categories": [...],
           "series": {"name": [values...]}, "xlabel": "", "ylabel": "",   (narrow ranges are drawn as dots)
           "highlight": "series name", "ylim": [lo, hi] (optional)}
-diagram: {"nodes": [{"id": "a", "label": "Text", "group": "input|model|module|loss|output"}],
-          "edges": [["a", "b", "optional label"]], "direction": "LR"|"TB"}
+diagram: see drawio.py. Diagrams become real .drawio files; the draw.io app draws them when it is installed.
 """
 from __future__ import annotations
 
@@ -20,13 +19,13 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Polygon  # noqa: E402
+
+from orchestra import drawio  # noqa: E402
 
 # Okabe-Ito colorblind-safe palette
 ACCENT = "#0B5CAD"
 PALETTE = ["#0B5CAD", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442", "#000000"]
-GROUP_COLORS = {"input": "#DCEBF7", "model": "#E8E8E8", "module": "#FCE9C8",
-                "loss": "#F6D5D0", "output": "#D7EFE4", "data": "#DCEBF7"}
 
 plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False,
                      "font.family": "DejaVu Sans", "savefig.dpi": 200})
@@ -143,8 +142,11 @@ def render_chart(spec: dict, out: Path, aspect: str | None = None) -> None:
                 ax.plot(xs[:len(vals)], vals, marker="o", ms=7, label=name, color=colors[name],
                         lw=2.6 if name == hl or len(names) == 1 else 1.8)
             if len(names) == 1:
-                for x, v in zip(xs, vals, strict=False):
-                    ax.annotate(_fmt(flat) % v, (x, v), xytext=(0, 9), textcoords="offset points", ha="center", fontsize=10)
+                for i, (x, v) in enumerate(zip(xs, vals, strict=False)):
+                    # the label goes to the side the line does not come from
+                    below = kind != "scatter" and all(w > v for w in [*vals[max(i - 1, 0):i], *vals[i + 1:i + 2]]) and len(vals) > 1
+                    ax.annotate(_fmt(flat) % v, (x, v), xytext=(0, -18 if below else 9), textcoords="offset points",
+                                ha="center", fontsize=10)
         ax.margins(x=0.08, y=0.18)
         ax.set_xticks(xs, cats)
         ax.minorticks_off()
@@ -177,167 +179,82 @@ def _isnum(s) -> bool:
 
 
 def render_diagram(spec: dict, out: Path, aspect: str | None = None) -> None:
-    nodes = {n["id"]: n for n in spec.get("nodes") or [] if "id" in n}
-    if not nodes:
-        raise ValueError("diagram spec has no nodes")
-    edges = [(e[0], e[1], e[2] if len(e) > 2 else "") for e in spec.get("edges") or []
-             if isinstance(e, (list, tuple)) and len(e) >= 2 and e[0] in nodes and e[1] in nodes]
-    edges = [(a, b, lab if len(str(lab)) <= 8 else "") for a, b, lab in edges]  # longer words run into the boxes
-    # 1) find back edges with a DFS (starting from sources) so cycles don't wreck the layering
-    succ: dict[str, list[str]] = {n: [] for n in nodes}
-    indeg = {n: 0 for n in nodes}
-    for a, b, _l in edges:
-        succ[a].append(b)
-        indeg[b] += 1
-    state, back = {}, set()
-
-    def dfs(u):
-        state[u] = 1
-        for v in succ[u]:
-            if state.get(v) == 1:
-                back.add((u, v))
-            elif v not in state:
-                dfs(v)
-        state[u] = 2
-    for n in sorted(nodes, key=lambda n: indeg[n]):
-        if n not in state:
-            dfs(n)
-    fwd = [e for e in edges if (e[0], e[1]) not in back and e[0] != e[1]]
-    # 2) layer = longest path over forward edges (a DAG now)
-    layer = {nid: 0 for nid in nodes}
-    for _ in range(len(nodes)):
-        changed = False
-        for a, b, _l in fwd:
-            if layer[b] < layer[a] + 1:
-                layer[b] = layer[a] + 1
-                changed = True
-        if not changed:
-            break
-    # 3) order nodes inside a column by the mean row of their predecessors (fewer crossings)
-    cols: dict[int, list[str]] = {}
-    for nid in sorted(nodes, key=lambda n: layer[n]):
-        cols.setdefault(layer[nid], []).append(nid)
-    row = {}
-    for L in sorted(cols):
-        orig = list(cols[L])
-
-        def bary(n, orig=orig):
-            preds = [row[a] for a, b, _l in fwd if b == n and a in row]
-            return sum(preds) / len(preds) if preds else orig.index(n)
-        cols[L].sort(key=bary)
-        for i, n in enumerate(cols[L]):
-            row[n] = i
-    lr = spec.get("direction", "LR") != "TB"
-    n_layers, max_rows = len(cols), max(len(v) for v in cols.values())
-    bw, bh, gx, gy = 2.0, 1.2, 1.15, 0.45
-    pos = {}
-    for L, ids in cols.items():
-        for r, nid in enumerate(ids):
-            off = (max_rows - len(ids)) * (bh + gy) / 2
-            main = L * (bw + gx)
-            cross = off + r * (bh + gy)
-            pos[nid] = (main, -cross) if lr else (cross * 1.6, -main * 0.9)
-    W = (n_layers * (bw + gx)) if lr else max_rows * (bw + gx)
-    H = (max_rows * (bh + gy)) if lr else n_layers * (bh + gy) * 1.4
+    """Backup drawing of a diagram, used when the draw.io app is not on the machine. Same layout, same colours."""
+    plan = drawio.layout(spec)
+    x0, y0, x1, y1 = plan["bounds"]
     # Papers print figures about 6.5 inches wide. Drawing close to that size keeps the text readable on paper.
-    unit = min(0.72, 9.0 / max(W, 1))
-    fig, ax = plt.subplots(figsize=(max(4.5, W * unit), max(1.8, (H + 1.4) * unit)))
+    unit = min(0.72, 9.2 / max(x1 - x0, 1))
+    fig, ax = plt.subplots(figsize=((x1 - x0 + 0.5) * unit, (y1 - y0 + 0.5) * unit))
     fs = 9.5 if unit > 0.6 else 8.5
-    for nid, (x, y) in pos.items():
-        n = nodes[nid]
-        color = GROUP_COLORS.get(n.get("group", "module"), "#FCE9C8")
-        ax.add_patch(FancyBboxPatch((x, y - bh / 2), bw, bh, boxstyle="round,pad=0.05,rounding_size=0.15",
-                                    fc=color, ec="#333333", lw=1.2))
-        label = "\n".join(textwrap.wrap(str(n.get("label", nid)).replace("$", ""), 13)[:4])
-        label = re.sub(r"\b([A-Za-z])_\{?(\w+)\}?", r"$\1_{\\mathrm{\2}}$", label)  # L_bal becomes a real subscript
-        ax.text(x + bw / 2, y, label, ha="center", va="center", fontsize=fs)
-    for a, b, lab in edges:
-        (xa, ya), (xb, yb) = pos[a], pos[b]
-        if lr:
-            p1, p2 = (xa + bw + 0.05, ya), (xb - 0.05, yb)
+
+    def text(label, width):
+        lines = textwrap.wrap(label, width)[:4]
+        return re.sub(r"\b([A-Za-z])_\{?(\w+)\}?", r"$\1_{\\mathrm{\2}}$", "\n".join(lines))  # L_bal as a subscript
+    for f in plan["frames"]:
+        ax.add_patch(FancyBboxPatch((f["x"], f["y"]), f["w"], f["h"], boxstyle="round,pad=0,rounding_size=0.12",
+                                    fc="#FAFAF7", ec="#8A8A8A", lw=1, ls="--"))
+        ax.text(f["x"] + f["w"] / 2, f["y"] + 0.27, text(f["label"], 60), ha="center", va="center", fontsize=fs - 0.5,
+                weight="bold", color="#444444")
+    for ln in plan["lines"]:
+        color = "#777777" if ln["dashed"] else "#333333"
+        pts = ln["points"]
+        if len(pts) > 2:
+            ax.plot(*zip(*pts[:-1], strict=True), color=color, lw=1.3, ls="--" if ln["dashed"] else "-")
+        ax.add_patch(FancyArrowPatch(pts[-2], pts[-1], arrowstyle="-|>", mutation_scale=13, lw=1.3, color=color,
+                                     shrinkA=0, shrinkB=0))
+        if ln["label"]:
+            k = max(range(len(pts) - 1), key=lambda i: abs(pts[i + 1][0] - pts[i][0]) + abs(pts[i + 1][1] - pts[i][1])) \
+                if len(pts) > 4 or len(pts) == 2 else 1
+            mx, my = (pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2
+            dy, va = {"over": (-0.1, "bottom"), "under": (0.1, "top"), "on": (0, "center")}[ln["where"]]
+            ax.text(mx, my + dy, text(ln["label"], 20), ha="center", va=va, fontsize=fs - 1, style="italic",
+                    color="#333333", bbox=dict(fc="white", ec="none", pad=1.2) if va == "center" else None)
+    for b in plan["boxes"].values():
+        x, y, w, h = b["x"], b["y"], b["w"], b["h"]
+        style = dict(fc=drawio.FILL[b["group"]], ec=drawio.STROKE[b["group"]], lw=1.3)
+        if b["shape"] == "decision":
+            ax.add_patch(Polygon([(x, y + h / 2), (x + w / 2, y), (x + w, y + h / 2), (x + w / 2, y + h)], **style))
+        elif b["shape"] == "io":
+            ax.add_patch(Polygon([(x + 0.2, y), (x + w, y), (x + w - 0.2, y + h), (x, y + h)], **style))
         else:
-            p1, p2 = (xa + bw / 2, ya - bh / 2 - 0.05), (xb + bw / 2, yb + bh / 2 + 0.05)
-        ys_all = [p[1] for p in pos.values()]
-        if (a, b) in back or layer[b] <= layer[a]:  # feedback edge: dashed loop under the diagram
-            top, bot = max(ys_all), min(ys_all)
-            def free(n, side):  # nothing stands between this box and the lane above (1) or below (-1) the diagram
-                return not any(m != n and layer[m] == layer[n] and side * (pos[m][1] - pos[n][1]) > 0 for m in nodes)
-            via_top = lr and free(a, 1) and free(b, 1)
-            has_lane = via_top or (free(a, -1) and free(b, -1))
-            if lr and not has_lane:
-                # boxes are in the way on both sides: a direct dashed curve is clearer than a lane through them
-                ax.add_patch(FancyArrowPatch((xa + bw / 2, ya + (bh / 2 if yb > ya else -bh / 2)),
-                                             (xb + bw / 2, yb + (-bh / 2 if yb > ya else bh / 2)),
-                                             arrowstyle="-|>", mutation_scale=12, lw=1.1, color="#666666",
-                                             ls="--", connectionstyle="arc3,rad=0.35"))
-                if lab:
-                    ax.text((xa + xb) / 2 + bw / 2, (ya + yb) / 2, str(lab)[:28], ha="center", va="center",
-                            fontsize=fs - 1, style="italic", color="#444444",
-                            bbox=dict(fc="white", ec="none", pad=0.5))
-                continue
-            if lr:
-                if via_top:
-                    lane = top + bh / 2 + 0.75
-                    s, t = (xa + bw / 2, ya + bh / 2), (xb + bw / 2, yb + bh / 2)
-                else:
-                    lane = bot - bh / 2 - 0.75
-                    s, t = (xa + bw / 2, ya - bh / 2), (xb + bw / 2, yb - bh / 2)
-                ax.plot([s[0], s[0], t[0]], [s[1], lane, lane], color="#666666", lw=1.1, ls="--")
-                ax.add_patch(FancyArrowPatch((t[0], lane), t, arrowstyle="-|>", mutation_scale=12,
-                                             lw=1.1, color="#666666", ls="--"))
-                if lab:
-                    ax.text((s[0] + t[0]) / 2, lane + (0.05 if via_top else -0.05), str(lab)[:28], ha="center", va="bottom" if via_top else "top",
-                            fontsize=fs - 1, style="italic", color="#444444")
-                continue
-        span = abs(layer[b] - layer[a])
-        if span > 1:  # skip-layer edge: arc around the intermediate boxes, routed above the top row
-            if lr:
-                ys_all = [p[1] for p in pos.values()]
-                upper = p1[1] >= sum(ys_all) / len(ys_all)
-                side = 1 if upper else -1
-                lane = (max(ys_all) if upper else min(ys_all)) + side * (bh / 2 + 0.4)
-                x1, x2 = xa + bw / 2, xb + bw / 2  # leave and enter through the top (or bottom) of the boxes
-                ax.plot([x1, x1, x2], [ya + side * (bh / 2 + 0.05), lane, lane], color="#333333", lw=1.3)
-                ax.add_patch(FancyArrowPatch((x2, lane), (x2, yb + side * (bh / 2 + 0.05)), arrowstyle="-|>",
-                                             mutation_scale=14, lw=1.3, color="#333333", shrinkA=0, shrinkB=0))
-                continue
-        if lr and abs(p1[1] - p2[1]) > 0.01:  # right-angle line through the gap between the two columns
-            xm = (p1[0] + p2[0]) / 2
-            ax.plot([p1[0], xm, xm], [p1[1], p1[1], p2[1]], color="#333333", lw=1.3)
-            ax.add_patch(FancyArrowPatch((xm, p2[1]), p2, arrowstyle="-|>", mutation_scale=14, lw=1.3,
-                                         color="#333333", shrinkA=0, shrinkB=0))
-            if lab:
-                ax.text(xm, (p1[1] + p2[1]) / 2, str(lab), ha="center", va="center", fontsize=fs - 1, style="italic",
-                        color="#333333", bbox=dict(fc="white", ec="none", pad=1.5))
-            continue
-        ax.add_patch(FancyArrowPatch(p1, p2, arrowstyle="-|>", mutation_scale=14, lw=1.3, color="#333333",
-                                     connectionstyle="arc3,rad=0.0" if abs(p1[1] - p2[1]) < 0.01 else "arc3,rad=0.12"))
-        if lab:
-            # write under the line when another line leaves the same box upwards
-            under = any(x == a and pos[y][1] > ya + 0.01 for x, y, _l in edges)
-            ax.text((p1[0] + p2[0]) / 2 - 0.05, (p1[1] + p2[1]) / 2 + (-0.12 if under else 0.1), str(lab)[:28],
-                    ha="center", va="top" if under else "bottom", fontsize=fs - 1, style="italic", color="#444444")
-    xs = [p[0] for p in pos.values()]
-    ys = [p[1] for p in pos.values()]
-    ax.set_xlim(min(xs) - 0.4, max(xs) + bw + 0.4)
-    ax.set_ylim(min(ys) - bh - 0.35, max(ys) + bh + 0.35)
+            r = h / 2 if b["shape"] == "start" else 0.13
+            ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0,rounding_size={r}", **style))
+            if b["shape"] == "data":  # the lid of a cylinder
+                ax.plot([x + 0.05, x + w - 0.05], [y + 0.2, y + 0.2], color=style["ec"], lw=1.1)
+        ax.text(x + w / 2, y + h / 2, text(b["label"], round((5.5 if b["shape"] in ("decision", "io") else 6.2) * w)), ha="center", va="center",
+                fontsize=fs - (1 if b["shape"] == "decision" else 0.5))
+    ax.set_xlim(x0 - 0.2, x1 + 0.2)
+    ax.set_ylim(y1 + 0.2, y0 - 0.2)  # y grows downwards, as in draw.io
     ax.set_aspect("equal")
     ax.axis("off")
     fig.savefig(out, bbox_inches="tight")
     plt.close(fig)
 
 
-def render(spec: dict, kind: str, out: Path, aspect: str | None = None) -> None:
-    if kind == "diagram" or "nodes" in spec:
-        render_diagram(spec, out, aspect)
-    else:
+def render(spec: dict, kind: str, out: Path, aspect: str | None = None) -> str:
+    """Draw the figure and return the tool that drew it. Every diagram also gets an editable .drawio file."""
+    if kind != "diagram" and "nodes" not in spec:
         render_chart(spec, out, aspect)
+        return "matplotlib"
+    source = out.with_suffix(".drawio")
+    source.write_text(drawio.to_xml(spec), encoding="utf-8")
+    if drawio.export(source, out):
+        return "draw.io"
+    render_diagram(spec, out, aspect)
+    return "matplotlib (draw.io layout)"
 
 
-def preview(png: Path, max_px: int = 1024) -> Path:
-    """Downscaled copy for vision models (small VLMs choke on 2-3k px images)."""
-    img = plt.imread(png)
-    step = max(1, -(-max(img.shape[:2]) // max_px))  # ceil division
+def preview(png: Path, max_px: int = 768) -> Path:
+    """A small copy for the vision model. Wide pictures get white space above and below: some services cut a wide
+    image into tiles, and the model then believes it is looking at several cropped figures."""
+    from PIL import Image
     out = png.with_name(png.stem + "_preview.png")
-    plt.imsave(out, img[::step, ::step])
+    with Image.open(png) as im:
+        im = im.convert("RGB")
+        im.thumbnail((max_px, max_px))
+        w, h = im.size
+        side = max(w, h)
+        page = Image.new("RGB", (max(w, side), max(h, side)), "white")
+        page.paste(im, ((page.width - w) // 2, (page.height - h) // 2))
+        page.save(out)
     return out

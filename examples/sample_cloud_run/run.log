@@ -1,58 +1,241 @@
-21:32:45 [1/5] Outline Agent
-21:35:22    [llm] nvidia:nvidia/nemotron-3-ultra-550b-a55b failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
-21:38:09    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
-21:38:09 [3/5] Literature Review Agent (parallel with Plotting)
-21:38:09 [2/5] Plotting Agent (parallel with Literature)
-21:38:09    [lit] 20 queries, 15 seed titles
-21:38:36    [plot] main_results_bar_chart: critic score 8 OK
-21:38:40    [lit] 139 verified candidates after cutoff/dedup
-21:38:51    [lit] citation registry: 35 papers -> references.bib
-21:38:54    [rag] full text: LoRA: Low-Rank Adaptation of Large Language Models
-21:38:59    [rag] full text: LLaMA: Open and Efficient Foundation Language Models
-21:39:02    [plot] experts_ablation_line_plot: critic score 3 
-21:39:07    [plot] method_overview_diagram: critic score 4 
-21:39:16    [plot] experts_ablation_line_plot: critic score 9 OK
-21:39:18    [rag] full text: Mistral 7B
-21:39:20    [rag] full text: Prefix-Tuning: Optimizing Continuous Prompts for Generation
-21:39:24    [rag] full text: Finetuned Language Models Are Zero-Shot Learners
-21:39:27    [rag] full text: Switch Transformers: Scaling to Trillion Parameter Models wi
-21:39:29    [rag] full text: SuperGLUE: A Stickier Benchmark for General-Purpose Language
-21:39:34    [rag] full text: GShard: Scaling Giant Models with Conditional Computation an
-21:39:34    [rag] 605 chunks from 35 papers (8 full text)
-21:39:42    [llm] nvidia:minimaxai/minimax-m3.1-flash failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
-21:39:42    [llm] gemini:gemini-flash-lite-latest failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
-21:39:42    [rag] embeddings unavailable, using keyword search only: ('Connection aborted.', ConnectionResetError(10054, 'An existing connection was 
-21:39:49    [llm] gemini:gemini-flash-lite-latest failed (retryable 503: [{
-  "error": {
-    "code": 503,
-    "message": "This model is cu); retry in 6s
-21:40:05    [plot] ablation_bar_chart: critic score 8 OK
-21:40:51    [plot] method_overview_diagram: critic score 7 OK
-21:41:39 [4/5] Section Writing Agent
-21:43:19    [write] method: 4964 chars
-21:44:20    [write] experiments: 6336 chars
-21:44:39    [write] conclusion: 1216 chars
-21:45:08 [5/5] Content Refinement Agent (simulated peer review)
-21:47:27    v0 overall=3.5 scores={'soundness': 2.0, 'presentation': 2.5, 'contribution': 2.0, 'clarity': 3.0, 'related_work': 2.0}
-21:47:49    [refine] revised abstract (2 issues)
-21:48:43    [refine] revised related_work (2 issues)
-21:49:42    [refine] revised experiments (2 issues)
-21:50:49    [refine] revised method (3 issues)
-21:51:10    [llm] gemini:gemini-3.5-flash failed (retryable 503: [{
-  "error": {
-    "code": 503,
-    "message": "This model is cu); retry in 3s
-21:54:37    [llm] gemini:gemini-3.5-flash failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
-21:54:51    [llm] gemini:gemini-3.5-flash failed (retryable 503: [{
-  "error": {
-    "code": 503,
-    "message": "This model is cu); retry in 6s
-21:58:21    v1 overall=4.5 (prev 3.5)
-21:58:21    accepted v1
-21:58:39    [refine] revised conclusion (2 issues)
-21:59:43    [refine] revised experiments (5 issues)
-22:01:21    [llm] nvidia:nvidia/nemotron-3-ultra-550b-a55b failed (('Connection aborted.', ConnectionResetError(10054, 'An existing connection was ); retry in 3s
-22:02:27    [refine] revised method (2 issues)
-22:03:58    v2 overall=4.0 (prev 4.5)
-22:03:58    rejected v2; reverting to previous version and halting
-22:04:03 Done in 31.3 min. Final: runs\demo_cloud\paper_final.tex (+PDF)
+14:54:46 [1/5] Outline Agent
+14:59:49    [llm] nvidia:qwen/qwen4-35b-a3b is too slow right now; using the next model
+15:03:04    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b answer was cut off; asking again for a direct answer
+15:04:51    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+15:04:51 [3/5] Literature Review Agent (parallel with Plotting)
+15:04:51    [lit] 12 queries, 13 seed titles
+15:04:52    [plot] training_flowchart: sent back by the checks: 7 steps in a row make the text too small in print. Use at most 6: join steps that belong together
+15:04:55    [plot] method_overview: drawn with draw.io
+15:04:58    [plot] training_flowchart: drawn with draw.io
+15:05:00    [plot] method_overview: critic score 6 
+15:05:01    [plot] training_flowchart: critic score 6 OK
+15:05:08    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 16s
+15:05:10    [llm] groq:openai/gpt-oss-120b failed (retryable 429: {"error":{"message":"Rate limit reached for model `openai/gpt-oss); retry in 4s
+15:05:16    [plot] main_results_bar: drawn with matplotlib
+15:05:26    [plot] method_overview: critic score 7 OK
+15:05:26    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 22s
+15:05:33    [plot] expert_count_ablation: drawn with matplotlib
+15:05:51    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b failed (retryable 503: {"error":{"message":"content safety screening is temporarily unav); retry in 4s
+15:05:56    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b failed (retryable 503: {"error":{"message":"content safety screening is temporarily unav); retry in 8s
+15:06:05    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b failed (retryable 503: {"error":{"message":"content safety screening is temporarily unav); retry in 16s
+15:06:12    [lit] 109 verified candidates after cutoff/dedup
+15:06:17    [lit] citation registry: 40 papers -> references.bib
+15:06:18    [rag] full text: Differentially Private Fine-tuning of Language Models
+15:06:22    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b failed (retryable 503: {"error":{"message":"content safety screening is temporarily unav); retry in 32s
+15:06:25    [rag] full text: Parameter-Efficient Fine-Tuning of Large Pretrained Models f
+15:06:26    [rag] full text: Demystifying Instruction Mixing for Fine-tuning Large Langua
+15:06:30    [rag] full text: Linearization Explains Fine-Tuning in Large Language Models
+15:06:32    [rag] full text: Fine-tuning with Very Large Dropout
+15:06:35    [rag] full text: Learning From Failure: Integrating Negative Examples when Fi
+15:06:38    [rag] full text: Fine-Tuning Large Language Models for Relation Extraction wi
+15:06:41    [rag] full text: A Holistic Assessment of the Carbon Footprint of Noor, a Ver
+15:06:45    [rag] full text: Not All Experts are Equal: Efficient Expert Pruning and Skip
+15:06:47    [rag] full text: Task-Conditioned Routing Signatures in Sparse Mixture-of-Exp
+15:06:51    [rag] full text: ExpertFlow: Efficient Mixture-of-Experts Inference via Predi
+15:06:54    [rag] full text: Mixture-of-Experts Models in Vision: Routing, Optimization, 
+15:06:54    [rag] 491 chunks from 40 papers (12 full text)
+15:06:56    [llm] openrouter:nvidia/nemotron-3.5-super-vl:free failed (retryable 503: {"error":{"message":"Provider returned error","code":503,"metadat); retry in 4s
+15:07:01    [llm] openrouter:nvidia/nemotron-3.5-super-vl:free failed (retryable 503: {"error":{"message":"Provider returned error","code":503,"metadat); retry in 8s
+15:07:10    [llm] openrouter:nvidia/nemotron-3.5-super-vl:free failed (retryable 503: {"error":{"message":"Provider returned error","code":503,"metadat); retry in 16s
+15:07:12    [rag] ollama:nomic-embed-text unavailable: HTTPConnectionPool(host='localhost', port=11434): Max retries exceeded with url:
+15:07:12    [rag] nvidia:nvidia/nemotron-3.5-embed-8b unavailable: 400 Client Error: Bad Request for url: https://integrate.api.nvidia.com/v1/embed
+15:07:12    [rag] using keyword search only
+15:07:13    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 4s
+15:07:18    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 8s
+15:07:27    [llm] openrouter:nvidia/nemotron-3.5-super-vl:free failed (retryable 503: {"error":{"message":"Provider returned error","code":503,"metadat); retry in 32s
+15:08:01    [llm] openrouter:google/gemma-4-31b-it:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 4s
+15:08:05    [llm] openrouter:google/gemma-4-31b-it:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 8s
+15:08:14    [llm] openrouter:google/gemma-4-31b-it:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 16s
+15:08:31    [llm] openrouter:google/gemma-4-31b-it:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 32s
+15:09:05    [plot] critic unavailable: all models in chain failed:
+  groq:qwen/qwen3.8-27b: retryable 429: {"error":{"message":"Rate limit 
+15:09:06    [plot] expert_count_ablation: critic score 9 OK
+15:09:08    [plot] routing_design_ablation: drawn with matplotlib
+15:09:09    [plot] routing_design_ablation: critic score 3 
+15:09:10    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 17s
+15:09:10    [plot] expert_specialization: left out, it could not be drawn (chart spec has no numbers)
+15:09:11    [plot] model_comparison: drawn with matplotlib
+15:09:29    [plot] routing_design_ablation: critic score 4 
+15:09:29    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 20s
+15:09:47    [llm] nvidia:nvidia/nemotron-3.5-lightning-30b-a3b answer was cut off; asking again for a direct answer
+15:09:50    [plot] model_comparison: critic score 2 
+15:09:51    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 20s
+15:10:02    [lit] research notes: compared with 7 closest papers
+15:10:13    [plot] routing_design_ablation: critic score 3 
+15:11:47    [plot] model_comparison: critic score 2 
+15:13:52    [plot] model_comparison: critic score 2 
+15:16:20    [plot] efficiency: drawn with matplotlib
+15:16:21    [plot] efficiency: critic score 3 
+15:18:34    [plot] efficiency: critic score 3 
+15:20:58    [plot] efficiency: critic score 4 
+15:28:25    [llm] no answer right now, left out for 30 minutes: nvidia:qwen/qwen4-35b-a3b, nvidia:z-ai/glm-5.3-flash, openrouter:z-ai/glm-5.3:free
+15:28:25 [1/5] Outline Agent
+15:28:25    (resume) loaded outline.json
+15:28:25    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+15:28:25 [3/5] Literature Review Agent (parallel with Plotting)
+15:28:25 [2/5] Plotting Agent (parallel with Literature)
+15:28:25    (resume) loaded literature.json
+15:28:26    [plot] training_flowchart: sent back by the checks: 7 steps in a row make the text too small in print. Use at most 6: join steps that belong together
+15:28:29    [plot] method_overview: drawn with draw.io
+15:28:32    [plot] training_flowchart: drawn with draw.io
+15:28:33    [plot] method_overview: critic score 6 OK
+15:28:34    [plot] training_flowchart: critic score 7 OK
+15:28:40    [plot] main_results_bar: drawn with matplotlib
+15:28:41    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 17s
+15:28:43    [plot] expert_count_ablation: drawn with matplotlib
+15:28:43    [rag] ollama:nomic-embed-text unavailable: HTTPConnectionPool(host='localhost', port=11434): Max retries exceeded with url:
+15:28:44    [rag] nvidia:nvidia/nemotron-3.5-embed-8b unavailable: 400 Client Error: Bad Request for url: https://integrate.api.nvidia.com/v1/embed
+15:28:44    [rag] using keyword search only
+15:28:58    [plot] main_results_bar: critic score 6 Missing the 'Average' benchmark group required by the data specification.; Inconsistent data labeling: only the 'RouteLoRA' series has numeric labels, while the
+15:28:59    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 21s
+15:29:20    [plot] expert_count_ablation: critic score 9 OK
+15:29:21    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 23s
+15:29:23    [plot] routing_design_ablation: drawn with matplotlib
+15:29:45    [plot] main_results_bar: critic score 9 OK
+15:29:45    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 21s
+15:29:48    [plot] expert_specialization: sent back by the checks: one or two numbers do not need a chart, a sentence says it better
+15:29:49    [plot] expert_specialization: sent back by the checks: one or two numbers do not need a chart, a sentence says it better
+15:29:49    [llm] groq:openai/gpt-oss-120b failed (retryable 429: {"error":{"message":"Rate limit reached for model `openai/gpt-oss); retry in 4s
+15:29:54    [plot] expert_specialization: sent back by the checks: one or two numbers do not need a chart, a sentence says it better
+15:29:54    [plot] expert_specialization: left out, one or two numbers do not need a chart, a sentence says it better
+15:29:54    [llm] groq:openai/gpt-oss-120b failed (retryable 429: {"error":{"message":"Rate limit reached for model `openai/gpt-oss); retry in 8s
+15:30:03    [plot] model_comparison: drawn with matplotlib
+15:30:08    [plot] routing_design_ablation: critic score 9 OK
+15:30:08    [llm] groq:qwen/qwen3.8-27b failed (retryable 429: {"error":{"message":"Rate limit reached for model `qwen/qwen3.8-2); retry in 20s
+15:30:11    [llm] groq:openai/gpt-oss-120b failed (retryable 429: {"error":{"message":"Rate limit reached for model `openai/gpt-oss); retry in 3s
+15:30:14    [plot] efficiency: sent back by the checks: one or two numbers do not need a chart, a sentence says it better
+15:30:14    [llm] groq:openai/gpt-oss-120b failed (retryable 429: {"error":{"message":"Rate limit reached for model `openai/gpt-oss); retry in 11s
+15:30:27    [plot] efficiency: sent back by the checks: one or two numbers do not need a chart, a sentence says it better
+15:30:27    [llm] groq:openai/gpt-oss-120b failed (retryable 429: {"error":{"message":"Rate limit reached for model `openai/gpt-oss); retry in 11s
+15:30:30    [plot] model_comparison: critic score 9 OK
+15:30:39    [plot] efficiency: sent back by the checks: the y-axis does not say what is measured. If the bars measure different things, plot only one of them; one or two numbers do not need a chart, a sente
+15:30:39    [plot] efficiency: left out, one or two numbers do not need a chart, a sentence says it better
+15:30:39 [4/5] Section Writing Agent
+15:34:38    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b answer was cut off; asking again for a direct answer
+15:35:00    [write] method: 3082 chars
+15:40:00    [llm] no answer right now, left out for 30 minutes: nvidia:qwen/qwen4-35b-a3b, nvidia:z-ai/glm-5.3-flash, openrouter:z-ai/glm-5.3:free
+15:40:01 [1/5] Outline Agent
+15:40:01    (resume) loaded outline.json
+15:40:01    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+15:40:01 [3/5] Literature Review Agent (parallel with Plotting)
+15:40:01 [2/5] Plotting Agent (parallel with Literature)
+15:40:01    (resume) loaded literature.json
+15:40:01    (resume) loaded figures.json
+15:41:19    [llm] no answer right now, left out for 30 minutes: nvidia:qwen/qwen4-35b-a3b, nvidia:z-ai/glm-5.3-flash
+15:41:19 [1/5] Outline Agent
+15:41:19    (resume) loaded outline.json
+15:41:19    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+15:41:19 [3/5] Literature Review Agent (parallel with Plotting)
+15:41:19 [2/5] Plotting Agent (parallel with Literature)
+15:41:19    (resume) loaded literature.json
+15:41:19    (resume) loaded figures.json
+15:41:38    [rag] ollama:nomic-embed-text unavailable: HTTPConnectionPool(host='localhost', port=11434): Max retries exceeded with url:
+15:41:38    [rag] nvidia:nvidia/nemotron-3.5-embed-8b unavailable: 400 Client Error: Bad Request for url: https://integrate.api.nvidia.com/v1/embed
+15:41:38    [rag] using keyword search only
+15:41:38 [4/5] Section Writing Agent
+15:41:42    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 4s
+15:41:47    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 8s
+15:45:19    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b answer was cut off; asking again for a direct answer
+15:45:47    [write] method: 604 words
+15:45:48    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 4s
+15:45:54    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 8s
+13:15:43    [llm] no answer right now, left out for 30 minutes: nvidia:z-ai/glm-5.3-flash
+13:15:43 [1/5] Outline Agent
+13:15:43    (resume) loaded outline.json
+13:15:43    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+13:15:43 [2/5] Plotting Agent (parallel with Literature)
+13:15:43 [3/5] Literature Review Agent (parallel with Plotting)
+13:15:43    (resume) loaded figures.json
+13:15:43    (resume) loaded literature.json
+13:16:29    [rag] keyword and meaning search ready (491 passages, ollama:nomic-embed-text)
+13:16:29 [4/5] Section Writing Agent
+13:18:58    [write] method: 899 words
+13:21:55    [write] experiments: 820 words
+13:25:42    [llm] no answer right now, left out for 30 minutes: nvidia:z-ai/glm-5.3-flash
+13:25:42 [1/5] Outline Agent
+13:25:42    (resume) loaded outline.json
+13:25:42    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+13:25:42 [3/5] Literature Review Agent (parallel with Plotting)
+13:25:42 [2/5] Plotting Agent (parallel with Literature)
+13:25:42    (resume) loaded literature.json
+13:25:42    (resume) loaded figures.json
+13:26:29    [rag] keyword and meaning search ready (491 passages, ollama:nomic-embed-text)
+13:26:29 [4/5] Section Writing Agent
+13:26:29    (resume) loaded section method
+13:26:29    (resume) loaded section experiments
+13:28:30    [write] conclusion: 230 words
+13:29:55    [check] 20 table values were in the wrong place and are corrected: Full FT, PIQA: 79.9 is 82.4 in the log; Full FT, HellaSwag: 83.6 is 88.9 in the log; Full FT, WinoGrande: 82.6 is 81 in the log; Full FT, ARC-e: 79.8 is 81.2 in the log ...
+13:29:55    [edit] put the missing label on 1 equation(s): eq:route
+13:31:44    [edit] consistency: 4 fixes applied, 0 refused by the safety checks
+13:33:59    [edit] citations: 6 fixes applied, 0 refused by the safety checks
+13:34:05    [pages] 7.93 of 9 allowed (ICLR 2027)
+13:34:05 [5/5] Content Refinement Agent (simulated peer review)
+13:37:26    v0 overall=4.0 scores={'soundness': 3.0, 'presentation': 4.0, 'contribution': 3.0, 'clarity': 4.0, 'related_work': 3.5}
+13:40:08    [refine] revised method (4 issues)
+13:40:36    [refine] revised introduction (2 issues)
+13:42:24    [refine] revised related_work (1 issues)
+13:43:57    [refine] revised abstract (1 issues)
+13:44:16    [refine] revised experiments (7 issues)
+13:45:59    [edit] consistency: 1 fixes applied, 0 refused by the safety checks
+13:50:09    [edit] citations: 1 fixes applied, 0 refused by the safety checks
+13:50:11    [pages] 8.93 of 9 allowed (ICLR 2027)
+13:54:11    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b answer was cut off; asking again for a direct answer
+13:54:34    v1 overall=4.5 (prev 4.0)
+13:54:34    accepted v1
+13:57:12    [refine] revised related_work (2 issues)
+14:00:23    [llm] no answer right now, left out for 30 minutes: nvidia:z-ai/glm-5.3-flash
+14:00:23 [1/5] Outline Agent
+14:00:23    (resume) loaded outline.json
+14:00:23    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+14:00:23 [3/5] Literature Review Agent (parallel with Plotting)
+14:00:23 [2/5] Plotting Agent (parallel with Literature)
+14:00:23    (resume) loaded literature.json
+14:00:23    (resume) loaded figures.json
+14:01:07    [rag] keyword and meaning search ready (491 passages, ollama:nomic-embed-text)
+14:01:07 [4/5] Section Writing Agent
+14:01:07    (resume) loaded draft_v0.json
+14:01:09    [pages] 7.6 of 9 allowed (ICLR 2027)
+14:01:09 [5/5] Content Refinement Agent (simulated peer review)
+14:01:09    v0 overall=4.0 scores={'soundness': 3.0, 'presentation': 4.0, 'contribution': 3.0, 'clarity': 4.0, 'related_work': 3.5}
+14:04:24    [refine] revised method (4 issues)
+14:06:14    [llm] nvidia:qwen/qwen4-35b-a3b is too slow right now; using the next model
+14:06:15    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 4s
+14:06:21    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 8s
+14:08:18    [refine] revised experiments (7 issues)
+14:08:59    [refine] revised introduction (2 issues)
+14:09:02    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 4s
+14:09:08    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 8s
+14:09:47    [refine] revised related_work (1 issues)
+14:10:37    [refine] revised abstract (1 issues)
+14:13:23    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b answer was cut off; asking again for a direct answer
+14:13:29    [edit] consistency: 3 fixes applied, 2 refused by the safety checks
+14:15:37    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b answer was cut off; asking again for a direct answer
+14:15:49    [edit] citations: 6 fixes applied, 0 refused by the safety checks
+14:15:50    [latex] compile error in 'introduction', asking model to fix (attempt 1)
+14:15:51    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 4s
+14:15:57    [llm] openrouter:z-ai/glm-5.3:free failed (retryable 429: {"error":{"message":"Provider returned error","code":429,"metadat); retry in 8s
+14:16:59    [pages] 7.89 of 9 allowed (ICLR 2027)
+14:19:14    [llm] nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b answer was cut off; asking again for a direct answer
+14:23:40    v1 overall=4.0 (prev 4.0)
+14:23:40    rejected v1; reverting to previous version and halting
+14:23:42 Done in 24.0 min. Final: runs\v3_cloud\paper_final.tex (+PDF)
+14:25:27    [llm] no answer right now, left out for 30 minutes: nvidia:z-ai/glm-5.3-flash
+14:25:27 [1/5] Outline Agent
+14:25:27    (resume) loaded outline.json
+14:25:27    title: RouteLoRA: Token-Routed Mixture of Low-Rank Experts for Parameter-Efficient Multi-Task Fine-Tuning
+14:25:27 [3/5] Literature Review Agent (parallel with Plotting)
+14:25:27 [2/5] Plotting Agent (parallel with Literature)
+14:25:27    (resume) loaded literature.json
+14:25:27    (resume) loaded figures.json
+14:26:11    [rag] keyword and meaning search ready (491 passages, ollama:nomic-embed-text)
+14:26:11 [4/5] Section Writing Agent
+14:26:11    (resume) loaded draft_v0.json
+14:26:14    [pages] 7.6 of 9 allowed (ICLR 2027)
+14:26:14 [5/5] Content Refinement Agent (simulated peer review)
+14:26:14    v0 overall=4.0 scores={'soundness': 3.0, 'presentation': 4.0, 'contribution': 3.0, 'clarity': 4.0, 'related_work': 3.5}
+14:26:14    (resume) loaded draft_v1.json
+14:26:16    [pages] 7.89 of 9 allowed (ICLR 2027)
+14:26:16    v1 overall=4.0 (prev 4.0)
+14:27:12    same total score; read side by side, the new version is kept
+14:27:12    accepted v1
+14:27:15 Done in 2.5 min. Final: runs\v3_cloud\paper_final.tex (+PDF)

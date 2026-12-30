@@ -13,7 +13,7 @@ An AI backend spends most of its time \emph{waiting}: for a model, a search API,
 Threads & Waiting on network or disk (the GIL is released while waiting) & Paper jobs, parallel searches, parallel
 graph branches \\
 \code{async}/\code{await} & Many open connections on one thread & FastAPI routes and the SSE stream \\
-Processes & Heavy CPU work, or running untrusted code apart & \code{pdflatex}, model-written plotting code \\
+Processes & Heavy CPU work, or running untrusted code apart & \code{pdflatex}, the draw.io app \\
 \bottomrule
 \end{tabularx}
 \end{table}

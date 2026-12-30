@@ -13,9 +13,13 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
+
+from . import net
+from .net import wait_online
 
 PROVIDERS = {
     # name: (base_url, env var holding the key or None)
@@ -64,6 +68,8 @@ _MAX_BUDGET = 16_000  # highest output limit we ask for when an answer was cut o
 
 # Models that just failed, shared by every agent: {spec: time when it may be tried again}
 _resting: dict[str, float] = {}
+_must_think: set[str] = set()
+_slow: dict[str, int] = {}  # how often in a row a model was too slow
 
 
 def _rest(spec: str, seconds: float) -> None:
@@ -145,15 +151,21 @@ class LLM:
         if not think:
             if provider == "nvidia":
                 body["chat_template_kwargs"] = {"enable_thinking": False}
-            elif provider == "openrouter":
+            elif provider == "openrouter" and spec not in _must_think:
                 body["reasoning"] = {"enabled": False}
             elif provider == "groq" and "gpt-oss" in model:
                 body["reasoning_effort"] = "low"
+            elif provider == "groq" and "qwen" in model:
+                body["reasoning_effort"] = "none"
         elif provider == "nvidia" and "qwen" in model:
             body["nvext"] = {"max_thinking_tokens": min(3000, max_tokens // 3)}  # without this it can think for minutes
         r = _post_json(f"{base}/chat/completions", headers, body, self.timeout)
+        if r.status_code == 400 and "reasoning" in body and "mandatory" in r.text:
+            _must_think.add(spec)  # this model cannot answer without thinking first
+            body.pop("reasoning")
+            r = _post_json(f"{base}/chat/completions", headers, body, self.timeout)
         if r.status_code == 429 or r.status_code >= 500:
-            raise LLMError(f"retryable {r.status_code}: {r.text[:200]}")
+            raise LLMError(f"retryable {r.status_code}: {r.text[:500]}")
         if r.status_code >= 400:
             raise LLMError(f"fatal {r.status_code}: {r.text[:300]}")
         data = r.json()
@@ -216,7 +228,9 @@ class LLM:
             pos = self.chain.index(spec)
             budget, partial = mt, ""
             thinking = self.think if think is None else think
-            for attempt in range(retries):
+            attempt, outages = -1, 0
+            while attempt < retries - 1:
+                attempt += 1
                 t = time.time()
                 try:
                     with self._lock:
@@ -232,6 +246,7 @@ class LLM:
                     if not out:
                         raise LLMError("empty response")
                     self.last_spec = spec
+                    _slow.pop(spec, None)
                     if self.tracker is not None:
                         est = not u.get("prompt_tokens")
                         self.tracker.llm_call(
@@ -255,15 +270,21 @@ class LLM:
                         break  # don't retry this spec, move to next
                     if isinstance(e, requests.ConnectionError) and not provider_can_grow(spec):
                         break  # no local model server is running on this machine
-                    if isinstance(e, requests.Timeout):
-                        _rest(spec, 600)  # overloaded: other calls should not wait for it as well
+                    if isinstance(e, requests.ConnectionError) and outages < 3 and wait_online(self.log):
+                        outages += 1
+                        attempt -= 1  # the outage was not the model's fault, so this try does not count
+                        continue
+                    if isinstance(e, requests.Timeout) or "retryable 504" in msg:  # 504: their own server gave up waiting
+                        # overloaded: other calls should not wait for it as well, and each time it rests longer
+                        _slow[spec] = _slow.get(spec, 0) + 1
+                        _rest(spec, 600 * 2 ** min(_slow[spec], 4) / 2)
                         self.log(f"   [llm] {spec} is too slow right now; using the next model")
                         break
                     if attempt == retries - 1:
                         _rest(spec, 120)
                         break  # last try failed: go to the next model now instead of waiting
-                    wait = 2 ** attempt * 4
-                    self.log(f"   [llm] {spec} failed ({msg[:80]}); retry in {wait}s")
+                    wait = _wait_for(msg, 2 ** attempt * 4)
+                    self.log(f"   [llm] {spec} failed ({msg[:80]}); retry in {wait:.0f}s")
                     time.sleep(wait)
         raise LLMError("all models in chain failed:\n  " + "\n  ".join(errors))
 
@@ -280,6 +301,15 @@ class LLM:
                 return obj
             last = raw
         raise LLMError(f"could not parse JSON from model output: {last[:400]}")
+
+
+def _wait_for(message: str, default: float) -> float:
+    """Busy servers often say when to come back ("try again in 21.3s"). Waiting that long beats guessing."""
+    m = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", message)
+    if not m:
+        return default
+    asked = int(m.group(1) or 0) * 60 + float(m.group(2)) + 1
+    return asked if asked <= 60 else default
 
 
 def provider_can_grow(spec: str) -> bool:
@@ -333,3 +363,26 @@ def strip_fences(text: str) -> str:
     """Remove ```latex / ```python fences around model output."""
     m = re.search(r"```[a-zA-Z]*\s*\n(.*?)```", text, re.S)
     return (m.group(1) if m else text).strip()
+
+
+def rest_silent_models(llms: dict[str, LLM], log=lambda s: None, wait: int = 40) -> list[str]:
+    """Ask every cloud model for one word, all at the same time. A model that gives no answer is left out for half an
+    hour, so a run does not lose five minutes on it again and again. Returns the models left out."""
+    owner = {s: llm for llm in llms.values() for s in llm.available() if not s.startswith(("ollama:", "lmstudio:"))}
+
+    def ask(spec):
+        llm = LLM([spec], keys=owner[spec].keys, timeout=wait)
+        try:
+            llm._post(spec, [{"role": "user", "content": "Say OK."}], 0.0, 16, False, think=False)
+        except (LLMError, requests.RequestException) as e:
+            if "retryable 429" in str(e):  # it is alive, only busy with us
+                return None
+            _rest(spec, 1800)
+            return spec
+    if not owner or not net.online():
+        return []
+    with ThreadPoolExecutor(8) as ex:
+        silent = [s for s in ex.map(ask, sorted(owner)) if s]
+    if silent:
+        log(f"   [llm] no answer right now, left out for 30 minutes: {', '.join(silent)}")
+    return silent

@@ -10,3 +10,6 @@ eval/results/*.md
 *.aux
 *.blg
 *.out
+tools/
+private/
+research/results/

@@ -1,0 +1,20 @@
+{
+  "type": "grouped_bar",
+  "categories": [
+    "Mistral-7B"
+  ],
+  "series": {
+    "LoRA": [
+      76.2
+    ],
+    "DoRA": [
+      77.5
+    ],
+    "RouteLoRA": [
+      78.9
+    ]
+  },
+  "xlabel": "Model",
+  "ylabel": "Average Accuracy (%)",
+  "highlight": "RouteLoRA"
+}

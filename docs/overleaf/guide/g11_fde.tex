@@ -108,7 +108,7 @@ by hand that should be in the product.
 \midrule
 Turn a research idea into a working system & Rebuilt a Google research system end to end with free tools \\
 Work within real limits & Free tiers, rate limits, a laptop GPU; fallback chains and a local profile \\
-Integrate many systems & 6 model providers, 3 scholarly APIs, LaTeX, MCP, a web UI \\
+Integrate many systems & 6 model providers, 4 paper indexes, draw.io, LaTeX, MCP, a web UI \\
 Grounding and trust & Verified citations, RAG with logged queries, human approval of the plan \\
 Measure, don't guess & Per-run metrics, traces, eval script, honest limits section \\
 Ship it & Docker, free hosting for backend and dashboard, CI \\
@@ -117,6 +117,56 @@ Debug in the field & Found a silent context cut in Ollama; fixed LaTeX table err
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\subsection{What each company asks for, and what you can show}
+This table follows a slide about what companies look for in this role. The last column is the file to open when
+someone says ``show me''.
+\begin{small}
+\begin{longtable}{p{0.27\linewidth}p{0.45\linewidth}p{0.2\linewidth}}
+\caption{Job needs and proof in this project}\\
+\toprule
+\textbf{They want} & \textbf{What you show} & \textbf{Where} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{They want} & \textbf{What you show} & \textbf{Where} \\
+\midrule
+\endhead
+\multicolumn{3}{l}{\textbf{Google}} \\
+Production Python and APIs & FastAPI server, background jobs, live updates, tests on every push & \code{server/app.py} \\
+RAG, grounding, evaluation & Search in full texts, checked citations, measured runs & \code{rag.py}, \code{eval/} \\
+Cloud, identity, security & Docker, keys only in the environment, edit code, a guard against hidden orders & \code{Dockerfile}, \code{guard.py} \\
+\midrule
+\multicolumn{3}{l}{\textbf{Anthropic}} \\
+Agents, MCP servers, sub-agents & Five agents in a graph, an MCP server with 7 tools & \code{graph.py}, \code{mcp\_server.py} \\
+Patterns you can repeat & One config file per setup, 13 paper formats that share one code path & \code{config.json}, \code{formats.py} \\
+\midrule
+\multicolumn{3}{l}{\textbf{OpenAI}} \\
+Prototype to production & First version, then outage handling, limits, tests, hosting files & \code{net.py}, \code{llm.py} \\
+Guardrails and prompt injection & Attack test with the guard off and on & \code{eval/injection.py} \\
+\midrule
+\multicolumn{3}{l}{\textbf{Databricks}} \\
+LLM apps with an evaluation harness & Same inputs, different model setups, one table & \code{eval/run\_eval.py} \\
+Cost and speed tuning & Tokens and time for each agent, slow models rest & \code{metrics.py} \\
+\midrule
+\multicolumn{3}{l}{\textbf{Palantir}} \\
+Full-stack build & Agents, server, dashboard and a shared LaTeX editor & \code{dashboard/}, \code{collab.py} \\
+Unclear problems & Turning ``write me a paper'' into steps that can be checked & Chapter~7 \\
+\bottomrule
+\end{longtable}
+\end{small}
+
+\begin{pitfall}
+\textbf{What this project does not show.} Say it before they find it.
+\begin{itemize}
+\item \textbf{SQL, Spark and data pipelines.} There is no database here. If you apply to Databricks, build one small
+project with a public data set, SQL and Spark.
+\item \textbf{A real customer.} Nobody paid for this and no company used it. Let two or three students or
+researchers try it, write down what went wrong and what you changed. That is a true customer story.
+\item \textbf{Big cloud work.} It runs in one container. You can explain the design for 1,000 users (Chapter~10),
+but you have not run it.
+\end{itemize}
+\end{pitfall}
 
 \subsection{Customer scenarios (practise these)}
 For each, say: what you would ask, what you would do first, how you would measure it, and what risk you would flag.

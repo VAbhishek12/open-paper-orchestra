@@ -20,3 +20,7 @@ services:
         sync: false
       - key: SEMANTIC_SCHOLAR_API_KEY
         sync: false
+      - key: OPENALEX_API_KEY
+        sync: false
+      - key: EDIT_CODE              # people need this code to change papers; Render makes one, see Environment
+        generateValue: true

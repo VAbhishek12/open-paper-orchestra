@@ -39,13 +39,15 @@ cost and speed, and an eval script to compare setups.
 \item \textbf{What would you improve first?} Claim-level citation checking, a reranker, a job queue with persistent
 storage, and human-rated eval cases.
 \item \textbf{What was hard?} The silent context cut in Ollama; LaTeX that small models break; rate limits; keeping
-parallel threads safe (matplotlib lock, per-thread stage names).
+parallel threads safe (matplotlib lock, per-thread stage names); internet drops in the middle of a run, which
+the run now waits out.
 \item \textbf{How long does a run take and what does it cost?} About 35--60 minutes on a laptop with a 7B model;
 on free cloud tiers it is faster and costs nothing; tokens per agent are in \code{metrics.json}.
 \item \textbf{Is this ethical?} It is a drafting assistant. Authors must check every claim and citation and follow
 their venue's rules on AI help. The system refuses to invent numbers and marks the demo data as synthetic.
 \item \textbf{How is it different from Google's version?} Same five-agent design; free open-weight models and free search instead
-of Gemini and Google Search; an editor check with code that refuses unsafe edits; RAG over full texts; dashboard, API, MCP, metrics, tests and free hosting added.
+of Gemini and Google Search; an editor check with code that refuses unsafe edits; RAG over full texts; draw.io figures; 13 paper formats; a shared
+LaTeX editor with an editing agent; dashboard, API, MCP, metrics, tests and free hosting added.
 \end{enumerate}
 
 \subsection{LLM and prompting questions}
@@ -63,8 +65,9 @@ good for review, maths and planning; slower and pricier for simple tasks.
 \item \textbf{How do you reduce latency?} Smaller models for easy steps, parallel calls, shorter prompts, caching,
 streaming.
 \item \textbf{How do you reduce cost?} Same as latency plus limits on loops and tokens, and measuring cost per agent.
-\item \textbf{What is prompt injection and how do you defend?} Untrusted text that gives the model orders. Mark it as
-data, minimise the model's powers, check outputs, require a person for risky actions.
+\item \textbf{What is prompt injection and how do you defend?} Untrusted text that gives the model orders. Clean it, mark
+it as data, give the model little power, check outputs with code, ask a person before risky actions, and measure it with
+attacks (Chapter~3 has my numbers).
 \end{enumerate}
 
 \subsection{Agent and multi-agent questions}
@@ -113,7 +116,7 @@ once, progress over SSE.
 \item \textbf{Scale to 1,000 users?} Queue + workers, Postgres + object storage, Postgres checkpoints, Redis pub/sub
 for events, LLM gateway, caching, quotas, tracing (Chapter~10).
 \item \textbf{How do you secure it?} Secrets in env, path checks, input limits, CORS allow-list, untrusted text as
-data, sandbox for model code, per-user limits.
+data, no model-written code, an edit code, per-user limits.
 \item \textbf{How do you test it?} Unit tests on pure functions, fakes for models and agents, API tests with
 TestClient, CI on every push.
 \item \textbf{What do you monitor in production?} Error rate, fallback rate, p95 latency per agent, tokens and cost
@@ -162,6 +165,29 @@ next model at once instead of waiting. \emph{R:} All 10 models in the new chains
 first choice. The lesson: treat model names like library versions that can disappear, and test them before every
 demo.
 
+\textbf{Story 6: The chart that looked right and was wrong.}
+\emph{S:} A test paper had a neat bar chart, but some of its values were not in my results. The model had filled the
+gaps. \emph{T:} Make sure no figure can show a number I did not measure. \emph{A:} I stopped trusting the picture check,
+because a vision model cannot know my results. I wrote a check in plain code that compares every value in a chart with
+the log before it is drawn, and removed the step where the model could write its own plotting code. \emph{R:} A chart with
+an unknown value is now left out of the paper. The lesson: check facts against the source, not against how good
+something looks.
+
+\textbf{Story 7: The run that died with the internet.}
+\emph{S:} Two long runs in a row failed in the middle when my internet dropped, once for about 15 minutes. \emph{T:} A
+40-minute job should survive that. \emph{A:} The code treated ``no internet'' like ``this model is broken'', so it used up
+every backup model in seconds. I added a check that tells the two apart. When nothing can be reached, the run waits, and
+those tries do not count. I tested it with fake outages. \emph{R:} A drop now costs waiting time, not the whole run. The
+lesson: before you retry, find out what kind of failure it is.
+
+\textbf{Story 8: The table where every number was real and the table was wrong.}
+\emph{S:} I read a new paper from my system before showing it. The main results table had the rows for three methods mixed up:
+20 wrong cells. \emph{T:} All automatic checks had passed, so I had to find out why. \emph{A:} My check asked if each number
+exists in the log. They all did. I wrote a check that looks up each cell by row and column. Then I ran it on the older, correct
+papers, and it wanted to ``correct'' three right numbers, because a second model's results were in a sentence and not in a
+table. I made it leave a cell alone when the log does not settle it. \emph{R:} All 20 cells are fixed by code, and none of the
+older papers changes. The lesson: test a new check on good data too, and read what your system makes with your own eyes.
+
 \subsection{The resume entry}
 \begin{tcolorbox}[colback=white, colframe=black!40, boxrule=0.5pt, arc=2pt]
 \small
@@ -175,15 +201,16 @@ RAG (BM25 + embeddings, reciprocal rank fusion) over full texts; \RESUMEprecisio
 automatic cleanup.
 \item Built a FastAPI backend with live agent streaming (SSE), outline approval, a dashboard, an MCP server, and
 per-run telemetry (tokens, p95 latency, fallbacks, compile rate) with an evaluation script.
-\item Ran end to end on free cloud APIs: a 12-page paper with 35 verified citations (30 cited) and no made-up keys,
-in 31 minutes and 51 model calls; recovered from every dropped call with retries.
-\item Shipped with Docker on free hosting (Render + GitHub Pages), CI tests with fake models, and per-role fallback
-chains across 6 model providers; rebuilt the chains when every free model name was retired and added a model check
-script and dashboard page.
+\item Built a red-team test for prompt injection (8 wordings, 4 entry points): successful attacks fell from 17 of 55 to 1 of 53
+on a 30B open model, after finding that prompt-level defences alone failed for the editing agent.
+\item Found and studied a silent failure, real numbers in the wrong table cells: code now repairs it, and controlled, paired
+experiments with written-down hypotheses look for the cause (ongoing).
+\item Real-time shared LaTeX editor (CRDT) with an AI co-author, 13 venue formats, word-level PDF--source links; Docker image, CI
+with fake models, and fallback chains over free open-weight models.
 \end{itemize}
 \end{tcolorbox}
-Change the numbers to your latest results table before you send your resume. Add the GitHub link and the live
-dashboard link.
+Change the numbers to your latest results before you send your resume. Add the GitHub link. Add ``deployed on Render'' and
+the live link only when it is really online. Say ``ongoing'' for the research until it is finished.
 
 \subsection{Study plan}
 \begin{table}[!htbp]
@@ -251,6 +278,6 @@ Vector database & Store that finds nearest vectors fast. \\
 \item[$\square$] I can draw the agent graph, the RAG pipeline and the 1,000-user design.
 \item[$\square$] I know my real numbers from the latest results table.
 \item[$\square$] I have the live dashboard and GitHub links ready, and the demo works (wake the free server first).
-\item[$\square$] I can tell all five STAR stories in under two minutes each.
+\item[$\square$] I can tell all eight STAR stories in under two minutes each.
 \item[$\square$] I can name three limits of my project and how I would fix them.
 \end{itemize}

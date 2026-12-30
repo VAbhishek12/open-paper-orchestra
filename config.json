@@ -19,16 +19,16 @@
       "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
     ],
     "vision": [
+      "groq:qwen/qwen3.8-27b",
       "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
       "openrouter:nvidia/nemotron-3.5-super-vl:free",
-      "openrouter:google/gemma-4-31b-it:free",
-      "ollama:qwen3-vl:4b-instruct"
+      "openrouter:google/gemma-4-31b-it:free"
     ],
     "writer": [
       "nvidia:qwen/qwen4-35b-a3b",
+      "openrouter:z-ai/glm-5.3:free",
       "nvidia:z-ai/glm-5.3-flash",
       "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "openrouter:z-ai/glm-5.3:free",
       "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
     ],
     "editor": [
@@ -44,12 +44,13 @@
     ],
     "refiner": [
       "nvidia:qwen/qwen4-35b-a3b",
+      "openrouter:z-ai/glm-5.3:free",
       "nvidia:z-ai/glm-5.3-flash",
       "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "openrouter:z-ai/glm-5.3:free",
       "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
     ]
   },
+  "check_models": true,
   "answer_directly": [
     "literature",
     "plot",
@@ -58,7 +59,7 @@
   "temperature": 0.6,
   "max_tokens": 8000,
   "section_max_tokens": 12000,
-  "venue": "ICLR",
+  "format": "iclr",
   "rag": {
     "enabled": true,
     "fulltext_papers": 12,
@@ -69,7 +70,7 @@
     ]
   },
   "cutoff_date": null,
-  "max_figures": 4,
+  "max_figures": null,
   "plot_critique_rounds": 2,
   "plot_workers": 2,
   "papers_per_query": 8,

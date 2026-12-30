@@ -1,0 +1,81 @@
+{
+  "applied": [
+    {
+      "section": "method",
+      "problem": "Figure~\\ref{fig:method_overview} is never referenced in the text",
+      "find": "Experts outside the selected set contribute nothing for this token, so the conditional computation is over the update, not over the block: the dense projection $W$ is always applied and is never replaced.",
+      "replace": "Experts outside the selected set contribute nothing for this token, so the conditional computation is over the update, not over the block: the dense projection $W$ is always applied and is never replaced. Figure~\\ref{fig:method_overview} shows this layout for one projection.",
+      "check": "consistency"
+    },
+    {
+      "section": "method",
+      "problem": "Figure~\\ref{fig:training_flowchart} is never referenced in the text",
+      "find": "It is applied per projection and does not change the forward pass at inference, since it is used only through its gradients.",
+      "replace": "It is applied per projection and does not change the forward pass at inference, since it is used only through its gradients; Figure~\\ref{fig:training_flowchart} traces one training step from router logits to the combined loss.",
+      "check": "consistency"
+    },
+    {
+      "section": "method",
+      "problem": "Says the value of $\\lambda$ is listed in the limitations, but the limitations state it is not recorded",
+      "find": "the value of $\\lambda$ used in the main runs is listed in the limitations.",
+      "replace": "the value of $\\lambda$ used in the main runs is not recorded, as noted in the limitations.",
+      "check": "consistency"
+    },
+    {
+      "section": "experiments",
+      "problem": "Compares against DoRA but quotes LoRA's parameter fraction (0.41%); DoRA is 0.43%",
+      "find": "the +1.3 average points over DoRA are obtained with 9\\% lower training throughput despite a nearly identical parameter count (0.44\\% against 0.41\\%).",
+      "replace": "the +1.3 average points over DoRA are obtained with 9\\% lower training throughput despite a nearly identical parameter count (0.44\\% against 0.43\\% for DoRA).",
+      "check": "consistency"
+    },
+    {
+      "section": "introduction",
+      "problem": "shuibi2025parameterefficient is about AG News news-topic classification, not commonsense classification",
+      "find": "Adapters of this kind have been applied to commonsense text classification \\citep{shuibi2025parameterefficient}, relation extraction",
+      "replace": "Adapters of this kind have been applied to news text classification \\citep{shuibi2025parameterefficient}, relation extraction",
+      "check": "citations"
+    },
+    {
+      "section": "introduction",
+      "problem": "he2024expertflow is an expert-caching/token-scheduling paper; the balancing loss comes from Switch Transformers only",
+      "find": "the top-$k$ softmax gate and the balancing loss follow the mixture-of-experts literature \\citep{fedus2021switch,he2024expertflow}.",
+      "replace": "the top-$k$ softmax gate and the balancing loss follow the mixture-of-experts literature \\citep{fedus2021switch}.",
+      "check": "citations"
+    },
+    {
+      "section": "introduction",
+      "problem": "fujiwara2024modify adapts Mistral Large, not Mistral-7B",
+      "find": "Mistral-7B \\citep{jiang2023mistral}, a backbone also adapted with LoRA in prior work \\citep{fujiwara2024modify};",
+      "replace": "Mistral-7B \\citep{jiang2023mistral}, a backbone family also adapted with LoRA in prior work \\citep{fujiwara2024modify};",
+      "check": "citations"
+    },
+    {
+      "section": "introduction",
+      "problem": "lakim2026holistic assesses the carbon footprint of one Arabic LLM; it does not show PEFT lowers compute or carbon cost",
+      "find": "PEFT also lowers the compute and carbon cost of such training \\citep{lakim2026holistic}.",
+      "replace": "the carbon cost of such training is itself worth reporting \\citep{lakim2026holistic}.",
+      "check": "citations"
+    },
+    {
+      "section": "related_work",
+      "problem": "lakim2026holistic measures the carbon footprint of a model; it does not claim PEFT lowers cost",
+      "find": "Since PEFT also lowers the cost of such runs \\citep{lakim2026holistic}, we report throughput and latency next to accuracy.",
+      "replace": "Since the carbon cost of such runs is itself worth reporting \\citep{lakim2026holistic}, we report throughput and latency next to accuracy.",
+      "check": "citations"
+    },
+    {
+      "section": "related_work",
+      "problem": "fujiwara2024modify adapts Mistral Large, not Mistral-7B",
+      "find": "the latter also adapted with LoRA before \\citep{fujiwara2024modify}",
+      "replace": "the Mistral family also adapted with LoRA before \\citep{fujiwara2024modify}",
+      "check": "citations"
+    }
+  ],
+  "rejected": [],
+  "numbers": {
+    "found": 54,
+    "derived": 14,
+    "unknown": {}
+  },
+  "labels": []
+}

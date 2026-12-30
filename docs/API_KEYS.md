@@ -7,11 +7,12 @@ alone runs the whole cloud profile. More keys give the system backups when one p
 |---|---|---|---|---|
 | 1 (must) | NVIDIA NIM | every role: planner, writer and editor (Qwen4 35B), reviewer (Nemotron 3.5 Super VL), source picking (Nemotron 3.5 Lightning) | https://build.nvidia.com, sign in, "Get API Key" | `NVIDIA_API_KEY` |
 | 2 (good) | OpenRouter | backups with names ending in `:free` (GLM, Nemotron, Gemma). The code refuses paid names | https://openrouter.ai/keys | `OPENROUTER_API_KEY` |
-| 3 (good) | Groq | very fast backup for short jobs (gpt-oss-120b); too small a limit for a whole paper; blocked on some networks | https://console.groq.com/keys | `GROQ_API_KEY` |
+| 3 (good) | Groq | looks at the figures (Qwen3.8 27B) and is a very fast backup for short jobs (gpt-oss-120b); its free limit is too small for a whole paper; blocked on some networks | https://console.groq.com/keys | `GROQ_API_KEY` |
 | 4 (nice) | Semantic Scholar | paper search with fewer rate-limit errors | https://www.semanticscholar.org/product/api (form, takes a few days) | `SEMANTIC_SCHOLAR_API_KEY` |
 | 5 (nice) | Cerebras | another fast backup, not in the default lists | https://cloud.cerebras.ai | `CEREBRAS_API_KEY` |
 | - | Google AI Studio | supported but not used by default, because Gemini is a closed model | https://aistudio.google.com/apikey | `GEMINI_API_KEY` |
-| - | OpenAlex | paper search, no key needed | - | `OPENALEX_MAILTO` (any email, optional) |
+| - | OpenAlex | paper search. Works without a key, but then everybody on your network shares a small daily amount | https://openalex.org/settings/api | `OPENALEX_API_KEY` (free, recommended) |
+| - | Crossref, arXiv | paper search | no key needed | - |
 
 With [Ollama](https://ollama.com) you need no key at all. `ollama pull nomic-embed-text` is worth doing even with cloud
 models: it lets the system search the cited papers by meaning, not only by words.

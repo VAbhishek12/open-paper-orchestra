@@ -1,142 +1,207 @@
 {
-  "overall": 3.5,
+  "overall": 4.0,
   "scores": {
-    "soundness": 2.0,
-    "presentation": 2.5,
-    "contribution": 2.0,
-    "clarity": 3.0,
-    "related_work": 2.0
+    "soundness": 3.0,
+    "presentation": 4.0,
+    "contribution": 3.0,
+    "clarity": 4.0,
+    "related_work": 3.5
   },
   "weaknesses": [
     {
-      "section": "abstract",
-      "issue": "The abstract is truncated mid-sentence at the very end ('Training throughput reaches 0.91x Lo').",
-      "suggestion": "Complete the abstract sentence properly before submission."
+      "section": "introduction",
+      "issue": "The paper claims a matched parameter budget: \"Trainable-parameter fractions are 0.41% for LoRA, 0.43% for DoRA and 0.44% for RouteLoRA, so the comparison among the three PEFT methods is at a matched budget below 0.5%.\" RouteLoRA uses K=8 experts of rank r=4 (32 rank units plus routers) on every projection, versus LoRA r=16 (16 rank units). Its parameter count should be roughly double LoRA's, not 0.44% versus 0.41%.",
+      "suggestion": "Recompute the parameter budget exactly for the stated architecture, compare against a properly rank-matched LoRA (e.g., r=32) or reduce K/r, and stop describing the comparison as parameter-matched."
     },
     {
-      "section": "related_work",
-      "issue": "The paper cites several non-existent or post-dated references (e.g., 'cui2026igulora', 'nasiri2025edora', 'ning2025mode'), raising concerns regarding citation accuracy and literature groundedness. Furthermore, token-routed MoE for LoRA (such as MixLoRA) is already established in the literature, weakening the claim of novelty regarding token-level routing.",
-      "suggestion": "Clean up citations to ensure all references exist and accurately reflect published literature. Refine novelty claims to properly position RouteLoRA against existing token-routed LoRA frameworks (e.g., MixLoRA)."
+      "section": "method",
+      "issue": "The load-balancing loss is claimed to be normalized so that \"it takes the value 1 when routing is perfectly balanced.\" With top-k=2 and K=8, uniform routing gives f_i = 2/8 and p_i = 1/8, so K * sum_i f_i p_i = 2, not 1.",
+      "suggestion": "Correct the normalization analysis (the loss equals k at uniformity) or redefine L_bal so the claimed value holds."
+    },
+    {
+      "section": "method",
+      "issue": "The balancing weight lambda is not reported: \"the value of lambda used in the main runs is not recorded, as noted in the limitations.\" The main accuracy results therefore cannot be reproduced.",
+      "suggestion": "Report lambda, run a sensitivity sweep over it, and include the value in the main experimental table."
     },
     {
       "section": "experiments",
-      "issue": "The multi-task training setup lacks critical details. It is unclear whether models were trained on the training splits of the 8 benchmarks directly or on a distinct instruction-tuning dataset (e.g., FLAN/Alpaca), making it difficult to assess potential data contamination or in-domain vs. zero-shot multi-task transfer.",
-      "suggestion": "Explicitly define the exact training dataset composition, prompt formats, and train/eval splits for all 8 evaluation benchmarks."
-    },
-    {
-      "section": "method",
-      "issue": "The authors admit in the limitations section that router parameters are excluded from the main trainable parameter budget count (0.44%), which introduces inconsistency when comparing budgets directly against parameter-matched baselines like LoRA and DoRA.",
-      "suggestion": "Include all router parameters explicitly within the parameter budget calculations and ensure strict matching across all PEFT baselines."
-    },
-    {
-      "section": "abstract",
-      "issue": "The abstract is incomplete and cut off mid-sentence at the end ('Training throughput reaches 0.91x Lo').",
-      "suggestion": "Ensure the abstract text is complete and properly formatted before submission."
-    },
-    {
-      "section": "method",
-      "issue": "In Section 3.2, the architectural specification incorrectly states that LLaMA-2-7B has '4 attention + 2 MLP projections per layer'. LLaMA-2 uses SwiGLU activations, which consist of 3 linear projections in the MLP (gate_proj, up_proj, down_proj) plus 4 attention projections (q_proj, k_proj, v_proj, o_proj), totaling 7 projections per layer.",
-      "suggestion": "Correct the layer projection count and update parameter budget and FLOP calculation equations accordingly."
-    },
-    {
-      "section": "method",
-      "issue": "Limited novelty: combining low-rank adapters with MoE token routing and standard Switch Transformer load-balancing loss ($L_{bal} = K \\sum f_i p_i$) is an incremental combination of existing techniques (Hu et al., 2021; Fedus et al., 2021).",
-      "suggestion": "Better highlight unique theoretical insights or algorithmic innovations that differentiate RouteLoRA from prior MoE-PEFT hybrids beyond combining established components."
+      "issue": "All results come from a single run: \"each configuration was run once without variance estimates.\" Reported margins such as +1.3 over DoRA and +2.5 over full fine-tuning have no error bars or significance tests.",
+      "suggestion": "Run at least three to five seeds per configuration and report mean plus-minus standard deviation with significance testing."
     },
     {
       "section": "experiments",
-      "issue": "Lack of experimental variance reporting: performance metrics across 8 benchmarks are presented as single point values without standard deviations, error bars, or multi-run seeds.",
-      "suggestion": "Report mean and standard deviation over at least 3 random seeds to demonstrate statistical significance, especially given tight margins like +1.3% over DoRA."
+      "issue": "Full fine-tuning scores 73.1% average, below every PEFT method, and the paper claims RouteLoRA is \"+2.5 over full fine-tuning.\" This unusual reversal is unexplained and the claim that a 0.44% adapter outperforms full fine-tuning is extraordinary given the missing variance.",
+      "suggestion": "Verify the full fine-tuning protocol (learning rate, epochs, train/validation/test split), report multiple seeds, or refrain from claiming superiority over full fine-tuning."
+    },
+    {
+      "section": "experiments",
+      "issue": "Critical experimental details are missing: task-mixture ratios, train/validation/test splits, evaluation split, and learning-rate schedule are not specified.",
+      "suggestion": "Provide a complete experimental setup including data mixture proportions and evaluation protocol."
+    },
+    {
+      "section": "method",
+      "issue": "The paper states \"at most k low-rank products are evaluated per token\" but reports only +6% inference latency and 0.91x training throughput without explaining how sparse top-k expert evaluation is implemented or batched; if all K experts are computed and masked, cost scales with K.",
+      "suggestion": "Clarify the implementation (dense versus sparse expert computation), report memory footprint, and provide a latency breakdown that supports the claimed conditional compute."
+    },
+    {
+      "section": "experiments",
+      "issue": "\"each configuration was run once without variance estimates\" yet the paper claims specific margins (+1.3 over DoRA, +4.0 over LoRA) with no error bars or significance tests.",
+      "suggestion": "Report mean and standard deviation over at least three seeds and use statistical tests before claiming superiority."
+    },
+    {
+      "section": "experiments",
+      "issue": "\"the value of lambda used in the main runs is not recorded\" even though L_bal is central to the method and its removal costs 1.7 points.",
+      "suggestion": "Disclose lambda and ablate over its values; without it the main results are not reproducible."
+    },
+    {
+      "section": "introduction",
+      "issue": "The paper claims a \"matched parameter budget\" (0.44% vs 0.41% for LoRA) while stating \"LoRA and DoRA spend it on one adapter of rank 16, RouteLoRA on eight adapters of rank 4 plus routers\"; 8 times rank-4 experts provide roughly twice the low-rank capacity of rank-16, so the budgets are not matched in capacity or strictly in parameter count.",
+      "suggestion": "Either match the rank or parameter budget explicitly (e.g., compare against LoRA r=32 or reduce K*r to 16) or restate the comparison as using more low-rank parameters."
+    },
+    {
+      "section": "experiments",
+      "issue": "\"RouteLoRA reaches 75.6% average accuracy, which is +2.5 over full fine-tuning\" is presented as a strength, but full fine-tuning runs for only 3 epochs with no hyperparameter search or early stopping described, so the claim that a 0.44% PEFT method surpasses full fine-tuning is under-substantiated.",
+      "suggestion": "Clarify the full fine-tuning protocol or reframe the comparison so full FT is a reference rather than a claimed loss."
+    },
+    {
+      "section": "method",
+      "issue": "\"L_bal ... takes the value 1 when routing is perfectly balanced\" conflicts with the definition \"f_i is the fraction of tokens in the batch routed to expert i by top-k selection\", for which sum_i f_i = k = 2, so balanced routing yields a value of k, not 1.",
+      "suggestion": "Define f_i as a fraction of routing decisions (summing to 1) or correct the normalization statement."
     },
     {
       "section": "related_work",
-      "issue": "Includes multiple citations dated 2025 and 2026 (e.g., cui2026igulora, nasiri2025edora, ning2025mode, omi2025load, qiu2025demons), which appear erroneous or hallucinated.",
-      "suggestion": "Verify citation metadata for correctness and replace non-existent/future references with accurate scholarly citations."
+      "issue": "The related-work section discusses LoRA variants and MoE broadly but does not cite or position against prior work that routes low-rank adapters or uses mixture-of-experts with LoRA, so the claimed novelty is insufficiently grounded.",
+      "suggestion": "Add a dedicated comparison to existing routed-adapter or mixture-of-LoRA literature."
+    },
+    {
+      "section": "experiments",
+      "issue": "Mistral-7B results are shown only in a figure with no per-benchmark table or variance, unlike the LLaMA-2-7B results.",
+      "suggestion": "Provide a Mistral-7B table matching Table 1 detail, including standard errors."
+    },
+    {
+      "section": "abstract",
+      "issue": "Repeated claim of improvement \"at a matched parameter budget\" and \"0.91x LoRA training throughput\" (0.91x means 9% slower) are presented without reconciling the higher low-rank capacity of RouteLoRA.",
+      "suggestion": "Be precise about the budget and overhead; avoid \"matched\" unless the comparison is truly matched."
     }
   ],
   "raw": [
     {
-      "summary": "The paper presents RouteLoRA, a Parameter-Efficient Fine-Tuning (PEFT) method combining Low-Rank Adaptation (LoRA) with dynamic Mixture-of-Experts (MoE) token routing. RouteLoRA replaces standard static single-adapter per layer with K low-rank experts (r=4) per attention and MLP projection. A linear top-2 token-level router routes tokens to experts, while a load-balancing auxiliary loss (adapted from Switch Transformer) prevents expert collapse. Evaluated on LLaMA-2-7B and Mistral-7B across 8 standard reasoning and arithmetic tasks, RouteLoRA achieves 75.6% average accuracy, outperforming LoRA (71.6%) and DoRA (74.3%).",
+      "summary": "The paper proposes RouteLoRA, a token-routed mixture of low-rank experts applied inside every attention and MLP projection of a frozen LLM. A top-2 router over K=8 rank-4 experts selects two weighted rank-r updates per token, added to the base output. The authors evaluate on LLaMA-2-7B and Mistral-7B across eight benchmarks, report ablations over K, load balancing, top-k, and initialization, and measure training throughput and inference latency. They claim RouteLoRA matches or exceeds full fine-tuning and strong PEFT baselines at 0.44% trainable parameters.",
       "strengths": [
-        "Clear motivation for extending single-adapter PEFT to token-level MoE for multi-task learning.",
-        "Comprehensive baseline comparisons (LoRA, DoRA, AdaLoRA, Full FT) across two base model families (LLaMA-2-7B and Mistral-7B).",
-        "Includes essential ablation studies validating the auxiliary loss, top-k routing choice, number of experts, and zero-initialization strategy."
+        "The method is clearly described with explicit equations and a well-motivated connection between LoRA and mixture-of-experts routing.",
+        "The paper measures and reports concrete system costs (training throughput, inference latency) rather than only accuracy.",
+        "Ablation studies isolate the contribution of the load-balancing loss, zero initialization, and top-k routing.",
+        "The limitations section candidly admits missing hyperparameters and single-run variance."
       ],
       "weaknesses": [
         {
-          "section": "abstract",
-          "issue": "The abstract is truncated mid-sentence at the very end ('Training throughput reaches 0.91x Lo').",
-          "suggestion": "Complete the abstract sentence properly before submission."
-        },
-        {
-          "section": "related_work",
-          "issue": "The paper cites several non-existent or post-dated references (e.g., 'cui2026igulora', 'nasiri2025edora', 'ning2025mode'), raising concerns regarding citation accuracy and literature groundedness. Furthermore, token-routed MoE for LoRA (such as MixLoRA) is already established in the literature, weakening the claim of novelty regarding token-level routing.",
-          "suggestion": "Clean up citations to ensure all references exist and accurately reflect published literature. Refine novelty claims to properly position RouteLoRA against existing token-routed LoRA frameworks (e.g., MixLoRA)."
-        },
-        {
-          "section": "experiments",
-          "issue": "The multi-task training setup lacks critical details. It is unclear whether models were trained on the training splits of the 8 benchmarks directly or on a distinct instruction-tuning dataset (e.g., FLAN/Alpaca), making it difficult to assess potential data contamination or in-domain vs. zero-shot multi-task transfer.",
-          "suggestion": "Explicitly define the exact training dataset composition, prompt formats, and train/eval splits for all 8 evaluation benchmarks."
+          "section": "introduction",
+          "issue": "The paper claims a matched parameter budget: \"Trainable-parameter fractions are 0.41% for LoRA, 0.43% for DoRA and 0.44% for RouteLoRA, so the comparison among the three PEFT methods is at a matched budget below 0.5%.\" RouteLoRA uses K=8 experts of rank r=4 (32 rank units plus routers) on every projection, versus LoRA r=16 (16 rank units). Its parameter count should be roughly double LoRA's, not 0.44% versus 0.41%.",
+          "suggestion": "Recompute the parameter budget exactly for the stated architecture, compare against a properly rank-matched LoRA (e.g., r=32) or reduce K/r, and stop describing the comparison as parameter-matched."
         },
         {
           "section": "method",
-          "issue": "The authors admit in the limitations section that router parameters are excluded from the main trainable parameter budget count (0.44%), which introduces inconsistency when comparing budgets directly against parameter-matched baselines like LoRA and DoRA.",
-          "suggestion": "Include all router parameters explicitly within the parameter budget calculations and ensure strict matching across all PEFT baselines."
+          "issue": "The load-balancing loss is claimed to be normalized so that \"it takes the value 1 when routing is perfectly balanced.\" With top-k=2 and K=8, uniform routing gives f_i = 2/8 and p_i = 1/8, so K * sum_i f_i p_i = 2, not 1.",
+          "suggestion": "Correct the normalization analysis (the loss equals k at uniformity) or redefine L_bal so the claimed value holds."
+        },
+        {
+          "section": "method",
+          "issue": "The balancing weight lambda is not reported: \"the value of lambda used in the main runs is not recorded, as noted in the limitations.\" The main accuracy results therefore cannot be reproduced.",
+          "suggestion": "Report lambda, run a sensitivity sweep over it, and include the value in the main experimental table."
+        },
+        {
+          "section": "experiments",
+          "issue": "All results come from a single run: \"each configuration was run once without variance estimates.\" Reported margins such as +1.3 over DoRA and +2.5 over full fine-tuning have no error bars or significance tests.",
+          "suggestion": "Run at least three to five seeds per configuration and report mean plus-minus standard deviation with significance testing."
+        },
+        {
+          "section": "experiments",
+          "issue": "Full fine-tuning scores 73.1% average, below every PEFT method, and the paper claims RouteLoRA is \"+2.5 over full fine-tuning.\" This unusual reversal is unexplained and the claim that a 0.44% adapter outperforms full fine-tuning is extraordinary given the missing variance.",
+          "suggestion": "Verify the full fine-tuning protocol (learning rate, epochs, train/validation/test split), report multiple seeds, or refrain from claiming superiority over full fine-tuning."
+        },
+        {
+          "section": "experiments",
+          "issue": "Critical experimental details are missing: task-mixture ratios, train/validation/test splits, evaluation split, and learning-rate schedule are not specified.",
+          "suggestion": "Provide a complete experimental setup including data mixture proportions and evaluation protocol."
+        },
+        {
+          "section": "method",
+          "issue": "The paper states \"at most k low-rank products are evaluated per token\" but reports only +6% inference latency and 0.91x training throughput without explaining how sparse top-k expert evaluation is implemented or batched; if all K experts are computed and masked, cost scales with K.",
+          "suggestion": "Clarify the implementation (dense versus sparse expert computation), report memory footprint, and provide a latency breakdown that supports the claimed conditional compute."
         }
       ],
       "scores": {
-        "soundness": 2,
-        "presentation": 3,
-        "contribution": 2,
-        "clarity": 3,
-        "related_work": 2
+        "soundness": 3,
+        "presentation": 4,
+        "contribution": 3,
+        "clarity": 4,
+        "related_work": 4
       },
-      "overall": 3,
+      "overall": 4,
       "decision": "reject"
     },
     {
-      "summary": "This paper presents RouteLoRA, a PEFT method that combines Mixture-of-Experts (MoE) with Low-Rank Adaptation (LoRA) for multi-task instruction tuning. By maintaining a pool of K=8 rank-4 experts at each linear projection layer and utilizing a lightweight linear router with top-2 softmax, RouteLoRA dynamically assigns tokens to experts. Training stability and expert utilization are maintained using zero-initialized adapter weights and a standard Switch-Transformer style load-balancing auxiliary loss. Evaluation on LLaMA-2-7B and Mistral-7B across 8 benchmarks shows performance improvements over standard LoRA and DoRA at a matched parameter budget.",
+      "summary": "RouteLoRA proposes a top-k router over K low-rank experts inserted into each frozen attention and MLP projection, with a Switch-style load-balancing loss and zero-initialized B factors. It is evaluated on LLaMA-2-7B and Mistral-7B across eight instruction-tuning benchmarks. The idea is straightforward and the paper is clearly written, but the experimental support is weak: results come from single runs without variance, the central load-balancing weight lambda is not reported, the claimed matched parameter budget is questionable because 8 experts of rank 4 provide roughly twice the low-rank capacity of a rank-16 adapter, and the claim of beating full fine-tuning is under-substantiated. These issues undermine the main comparative claims.",
       "strengths": [
-        "Clear motivation addressing the capacity bottleneck of single-adapter PEFT when adapting to diverse multi-task instruction mixtures.",
-        "Well-structured empirical evaluation comparing against standard baselines (LoRA, DoRA, AdaLoRA, Full Fine-Tuning) with parameter counts matched around ~0.44%.",
-        "Comprehensive ablation studies analyzing the impact of expert count K, load-balancing auxiliary loss, top-k routing choices, and expert initialization schemes."
+        "Clear formulation of routing rank-r updates inside frozen projections, with explicit equations and a sensible zero-init design.",
+        "Honest limitations section and measured cost numbers (throughput, latency) rather than only parameter counts.",
+        "Ablations isolate load balancing, initialization, and top-k choice, showing each matters."
       ],
       "weaknesses": [
         {
-          "section": "abstract",
-          "issue": "The abstract is incomplete and cut off mid-sentence at the end ('Training throughput reaches 0.91x Lo').",
-          "suggestion": "Ensure the abstract text is complete and properly formatted before submission."
-        },
-        {
-          "section": "method",
-          "issue": "In Section 3.2, the architectural specification incorrectly states that LLaMA-2-7B has '4 attention + 2 MLP projections per layer'. LLaMA-2 uses SwiGLU activations, which consist of 3 linear projections in the MLP (gate_proj, up_proj, down_proj) plus 4 attention projections (q_proj, k_proj, v_proj, o_proj), totaling 7 projections per layer.",
-          "suggestion": "Correct the layer projection count and update parameter budget and FLOP calculation equations accordingly."
-        },
-        {
-          "section": "method",
-          "issue": "Limited novelty: combining low-rank adapters with MoE token routing and standard Switch Transformer load-balancing loss ($L_{bal} = K \\sum f_i p_i$) is an incremental combination of existing techniques (Hu et al., 2021; Fedus et al., 2021).",
-          "suggestion": "Better highlight unique theoretical insights or algorithmic innovations that differentiate RouteLoRA from prior MoE-PEFT hybrids beyond combining established components."
+          "section": "experiments",
+          "issue": "\"each configuration was run once without variance estimates\" yet the paper claims specific margins (+1.3 over DoRA, +4.0 over LoRA) with no error bars or significance tests.",
+          "suggestion": "Report mean and standard deviation over at least three seeds and use statistical tests before claiming superiority."
         },
         {
           "section": "experiments",
-          "issue": "Lack of experimental variance reporting: performance metrics across 8 benchmarks are presented as single point values without standard deviations, error bars, or multi-run seeds.",
-          "suggestion": "Report mean and standard deviation over at least 3 random seeds to demonstrate statistical significance, especially given tight margins like +1.3% over DoRA."
+          "issue": "\"the value of lambda used in the main runs is not recorded\" even though L_bal is central to the method and its removal costs 1.7 points.",
+          "suggestion": "Disclose lambda and ablate over its values; without it the main results are not reproducible."
+        },
+        {
+          "section": "introduction",
+          "issue": "The paper claims a \"matched parameter budget\" (0.44% vs 0.41% for LoRA) while stating \"LoRA and DoRA spend it on one adapter of rank 16, RouteLoRA on eight adapters of rank 4 plus routers\"; 8 times rank-4 experts provide roughly twice the low-rank capacity of rank-16, so the budgets are not matched in capacity or strictly in parameter count.",
+          "suggestion": "Either match the rank or parameter budget explicitly (e.g., compare against LoRA r=32 or reduce K*r to 16) or restate the comparison as using more low-rank parameters."
+        },
+        {
+          "section": "experiments",
+          "issue": "\"RouteLoRA reaches 75.6% average accuracy, which is +2.5 over full fine-tuning\" is presented as a strength, but full fine-tuning runs for only 3 epochs with no hyperparameter search or early stopping described, so the claim that a 0.44% PEFT method surpasses full fine-tuning is under-substantiated.",
+          "suggestion": "Clarify the full fine-tuning protocol or reframe the comparison so full FT is a reference rather than a claimed loss."
+        },
+        {
+          "section": "method",
+          "issue": "\"L_bal ... takes the value 1 when routing is perfectly balanced\" conflicts with the definition \"f_i is the fraction of tokens in the batch routed to expert i by top-k selection\", for which sum_i f_i = k = 2, so balanced routing yields a value of k, not 1.",
+          "suggestion": "Define f_i as a fraction of routing decisions (summing to 1) or correct the normalization statement."
         },
         {
           "section": "related_work",
-          "issue": "Includes multiple citations dated 2025 and 2026 (e.g., cui2026igulora, nasiri2025edora, ning2025mode, omi2025load, qiu2025demons), which appear erroneous or hallucinated.",
-          "suggestion": "Verify citation metadata for correctness and replace non-existent/future references with accurate scholarly citations."
+          "issue": "The related-work section discusses LoRA variants and MoE broadly but does not cite or position against prior work that routes low-rank adapters or uses mixture-of-experts with LoRA, so the claimed novelty is insufficiently grounded.",
+          "suggestion": "Add a dedicated comparison to existing routed-adapter or mixture-of-LoRA literature."
+        },
+        {
+          "section": "experiments",
+          "issue": "Mistral-7B results are shown only in a figure with no per-benchmark table or variance, unlike the LLaMA-2-7B results.",
+          "suggestion": "Provide a Mistral-7B table matching Table 1 detail, including standard errors."
+        },
+        {
+          "section": "abstract",
+          "issue": "Repeated claim of improvement \"at a matched parameter budget\" and \"0.91x LoRA training throughput\" (0.91x means 9% slower) are presented without reconciling the higher low-rank capacity of RouteLoRA.",
+          "suggestion": "Be precise about the budget and overhead; avoid \"matched\" unless the comparison is truly matched."
         }
       ],
       "scores": {
-        "soundness": 2,
-        "presentation": 2,
-        "contribution": 2,
-        "clarity": 3,
-        "related_work": 2
+        "soundness": 3,
+        "presentation": 4,
+        "contribution": 3,
+        "clarity": 4,
+        "related_work": 3
       },
       "overall": 4,
       "decision": "reject"
     }
+  ],
+  "hidden_text": [],
+  "models": [
+    "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
   ]
 }
