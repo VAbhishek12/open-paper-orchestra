@@ -85,3 +85,43 @@ def test_extra_column_changes_only_its_place():
     assert len(slips.moved_first(40)) == 40
     want = [t["cols"].index(c) for c in slips.target(t, "columns")[1]]
     assert slips.wrong_columns(t, latex(t, "columns")) == want
+
+
+def test_the_main_test_uses_new_tables_and_a_number_that_is_nowhere_else():
+    used = {t: {s + 1000 * t for s in slips.moved_first(100, t)} for t in (5, 6, 7)}
+    assert not (used[5] & used[6] or used[5] & used[7] or used[6] & used[7]) and len(used[7]) == 100
+    assert len(list(slips.jobs(7, 100))) == 300 and len(list(slips.jobs(6, 12))) == 12
+    t = slips.make(7001, 12, 12)
+    left_out = slips.extra(t)
+    assert len(set(left_out)) == 12 and not set(left_out) & {v for r in t["cells"] for v in r}
+    text = slips.prompt(t, "columns", "number")
+    assert all(f"| {n} | {v} | {r[0]} |" in text for n, v, r in zip(t["rows"], left_out, t["cells"], strict=True))
+    assert "Leave out the column Check" in text
+
+
+def test_a_pulled_first_column_is_traced_to_its_place(tmp_path, monkeypatch):
+    import json
+    rows = []
+    for s in slips.moved_first(100, 7):
+        t = slips.make(s + 7000, 12, 12)
+        order = [t["rows"].index(r) for r in slips.target(t, "columns")[0]]
+        first = {(i, 0): t["cells"][o][0] for i, o in enumerate(order)}
+        number = {(i, 0): slips.extra(t)[o] for i, o in enumerate(order)}
+        for way, change in (("last", first if s % 2 else None), ("apart", None), ("number", number)):
+            a = latex(t, "columns", change)
+            rows.append({"test": 7, "seed": s, "check": way, "model": "m", "answer": a, **slips.score(t, "columns", a)})
+    x = slips.first_columns(rows, 7)
+    odd = sum(s % 2 for s in x)
+    assert {v["number"]["holds"] for v in x.values()} == {12}
+    assert not any(v["apart"]["first"] or v["last"]["other"] for v in x.values())
+    c = slips.compare(x, "last", "first")
+    assert (c["pairs"], c["more"], c["less"]) == (100, odd, 0) and all(v["last"]["holds"] == 0 for s, v in x.items() if s % 2)
+    monkeypatch.setattr(slips, "OUT", tmp_path)
+    (tmp_path / "m.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    assert f"First column of the source {odd}," in slips.main_test()
+    (tmp_path / "m.jsonl").write_text("\n".join(map(json.dumps, rows[:-1])), encoding="utf-8")
+    assert "not compared yet" in slips.main_test() and "Only this way" not in slips.main_test()
+
+
+def test_holm():
+    assert [round(p, 3) for p in slips.holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]

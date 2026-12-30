@@ -93,3 +93,28 @@ written, and that it then holds the first column of the source.
 **30 December 2026, after test 5 and before its repeat.** Test 5 agreed with H6 (p = 0.02, 38 pairs, one model). One result of this
 strength can be luck. So the same test is repeated once with the same model on the next 60 tables, with the same measures. The two
 parts are reported apart, and the repeat counts whatever it shows. After that the test goes to other models.
+
+**30 December 2026, before tests 6 and 7 were run.** Test 5 and its repeat used one model, and the repeat was weaker (p = 0.057).
+Tests 6 and 7 decide the question, with the number of tables fixed now.
+
+- **Test 6, choosing the models.** A model that never gets the first written column wrong cannot show the effect. So each model first gets
+  12 tables in the *last* way of test 5. It goes on to test 7 if at least 10 answers are finished and the first written column is
+  wrong in at least 2. These tables are not used again. Asked: Nemotron 3.5 Lightning 30B (it goes on in any case, because the
+  earlier tests used it), GPT-OSS 20B, Nemotron 3 Nano Omni 30B, Qwen4 35B, Inkling 2 Mini, Inkling 2 Small, Laguna XS 2.1 and
+  ALLaM 2 7B. All models that were asked are reported, also those that do not go on.
+- **Test 7.** 12 by 12 tables, new column order, **100 new tables for every model**, each asked in three ways. The source has one more
+  column, "Check", that must be left out:
+  - *last*: the word "ok" at the end. The row name is followed by the first number.
+  - *apart*: the word "ok" between the row name and the first number.
+  - *number*: a made-up number between the row name and the first number. No other number in the table is the same.
+- **Main comparison 1 (H6).** The first written column is wrong more often in *last* than in *apart*.
+- **Main comparison 2 (H7, new).** The first written column is wrong more often in *number* than in *apart*. If the model goes on with
+  whatever number followed the name, then the number that should be left out is pulled in as well.
+- Both use the exact McNemar test on tables that are finished in both ways, with the Holm correction over all models and both comparisons.
+- **What the wrong column holds.** H6 and H7 say: in *last* it holds the first column of the source, in *number* it holds the column that
+  should be left out. If instead any column of the source is as likely, both are wrong, even if the main comparisons differ.
+- **Second measure:** any other column wrong, as in test 5.
+- Nobody looks at the comparisons before all tables of a model are done. Answers that failed for technical reasons are asked again.
+  If a free model stops being offered before its 100 tables are done, it is reported with the tables it has and marked as not finished.
+- **What would prove us wrong:** no difference in main comparison 1 in Nemotron 3.5 Lightning with 100 new tables, or a difference that is
+  just as large in the other columns.

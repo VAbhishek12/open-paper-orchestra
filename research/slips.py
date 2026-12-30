@@ -2,6 +2,7 @@
 
     python -m research.slips run --model ollama:qwen2.5:0.5b --test 2 --tables 20
     python -m research.slips report
+    python -m research.slips main      (tests 6 and 7)
 
 Every answer is saved to research/results/<model>.jsonl at once, so a stopped run goes on from there.
 """
@@ -23,6 +24,7 @@ OUT = ROOT / "research" / "results"
 TASKS = ("copy", "rows", "columns", "turned")
 SHARED = (0, 1, 2, 3)
 SIZES = (8, 10, 12, 14)
+WAYS = {5: ("last", "apart"), 6: ("last",), 7: ("last", "apart", "number")}
 ROWS, COLS, END = 8, 9, 4  # END: the last shared column (counted from 0); the slip is looked for in the column after it
 
 KINDS = (("R", "other row"), ("C", "other column"), ("O", "elsewhere"), ("X", "invented"), ("-", "missing"))
@@ -56,13 +58,22 @@ def share(t: dict, k: int) -> dict:
     return {**t, "cells": cells}
 
 
+def extra(t: dict) -> list[str]:
+    """One number for every row that is nowhere else in the table."""
+    used = {v for r in t["cells"] for v in r}
+    free = [x for v in range(300, 990) if (x := f"{v / 10:.1f}") not in used]
+    return random.Random(t["seed"] + 20_000).sample(free, len(t["rows"]))
+
+
 def markdown(t: dict, check: str = "") -> str:
-    """`check` adds a column with the word ok: "apart" between the row names and the numbers, "last" at the end."""
+    """`check` adds a column to leave out: the word ok at the end ("last") or between the row names and the numbers
+    ("apart"), or a number of its own at that place ("number")."""
     def line(name, cells, word):
-        cells = [word, *cells] if check == "apart" else [*cells, word] if check else cells
+        cells = [*cells, word] if check == "last" else [word, *cells] if check else cells
         return f"| {name} | " + " | ".join(cells) + " |"
+    words = extra(t) if check == "number" else ["ok"] * len(t["rows"])
     head = [line("Method", t["cols"], "Check"), "|---" * (len(t["cols"]) + 1 + bool(check)) + "|"]
-    return "\n".join(head + [line(n, r, "ok") for n, r in zip(t["rows"], t["cells"], strict=True)])
+    return "\n".join(head + [line(n, r, w) for n, r, w in zip(t["rows"], t["cells"], words, strict=True)])
 
 
 def target(t: dict, task: str) -> tuple[list[str], list[str]]:
@@ -157,13 +168,15 @@ def stayed(t: dict, task: str, answer: str, rounds: int = 1000) -> dict:
 
 
 def wrong_columns(t: dict, answer: str) -> list[int]:
-    """Task "columns": for each written column, which source column most of its numbers come from. -1 if it cannot be traced."""
-    got, (rows, cols) = read(answer), target(t, "columns")
+    """Task "columns": for each written column, which source column most of its numbers come from. -1 if it cannot be traced.
+    The number after the last column stands for the column "Check" when it holds numbers."""
+    got, (rows, cols), left_out = read(answer), target(t, "columns"), extra(t)
     out = []
     for j in range(len(cols)):
         votes: dict[int, int] = {}
         for r in rows:
-            line, src = got.get(r, []), t["cells"][t["rows"].index(r)]
+            i = t["rows"].index(r)
+            line, src = got.get(r, []), [*t["cells"][i], left_out[i]]
             k = src.index(line[j]) if j < len(line) and line[j] in src else -1
             votes[k] = votes.get(k, 0) + 1
         k = max(votes, key=votes.get)
@@ -209,18 +222,18 @@ def goes_on(origins: list[list[list]], rounds: int = 2000, seed: int = 0) -> dic
 
 
 # ------------------------------------------------------------------ run
-def moved_first(n: int) -> list[int]:
-    """Test 5: the first n seeds whose first written column is not the first one of the source."""
-    seeds = (s for s in range(10 * n) if (t := make(s + 5000, 12, 12)) and target(t, "columns")[1][0] != t["cols"][0])
+def moved_first(n: int, test: int = 5) -> list[int]:
+    """Tests 5 to 7: the first n seeds whose first written column is not the first one of the source."""
+    seeds = (s for s in range(10 * n) if (t := make(s + 1000 * test, 12, 12)) and target(t, "columns")[1][0] != t["cols"][0])
     return [s for s, _ in zip(seeds, range(n), strict=False)]
 
 
 def jobs(test: int, tables: int):
+    if test in WAYS:
+        yield from ({"test": test, "seed": s, "task": "columns", "shared": 0, "size": 12, "check": c}
+                    for s in moved_first(tables, test) for c in WAYS[test])
+        return
     for seed in range(tables):
-        if test == 5:
-            yield from ({"test": 5, "seed": s, "task": "columns", "shared": 0, "size": 12, "check": c}
-                        for s in moved_first(tables)[seed:seed + 1] for c in ("last", "apart"))
-            continue
         if test == 4:
             yield from ({"test": 4, "seed": seed, "task": x, "shared": 0, "size": n} for x in TASKS[1:] for n in SIZES)
             continue
@@ -256,6 +269,67 @@ def run(model: str, test: int, tables: int, workers: int, seconds: float) -> Non
     print(f"{model}: test {test}, {len(todo)} open, {len(failed)} without an answer", failed[:1])
 
 
+def holm(ps: list[float]) -> list[float]:
+    """p-values corrected for the number of comparisons."""
+    out, high = [0.0] * len(ps), 0.0
+    for rank, i in enumerate(sorted(range(len(ps)), key=lambda i: ps[i])):
+        high = max(high, min(1.0, (len(ps) - rank) * ps[i]))
+        out[i] = high
+    return out
+
+
+def first_columns(data: list[dict], test: int) -> dict[int, dict[str, dict]]:
+    """{table: {way: is the first written column wrong, what it holds, is any other wrong}}, finished answers only."""
+    out: dict = {}
+    for r in data:
+        if r["test"] == test and "".join(r["marks"]).count("-") <= 0.2 * 144:
+            t = make(r["seed"] + 1000 * test, 12, 12)
+            want = [t["cols"].index(c) for c in target(t, "columns")[1]]
+            got = wrong_columns(t, r["answer"])
+            other = any(a != b for a, b in zip(got[1:], want[1:], strict=True))
+            out.setdefault(r["seed"], {})[r["check"]] = {"first": got[0] != want[0], "holds": got[0], "other": other}
+    return out
+
+
+def compare(tables: dict, way: str, what: str, base: str = "apart") -> dict:
+    both = [x for x in tables.values() if way in x and base in x]
+    more = sum(x[way][what] and not x[base][what] for x in both)
+    less = sum(x[base][what] and not x[way][what] for x in both)
+    return {"pairs": len(both), "way": sum(x[way][what] for x in both), "base": sum(x[base][what] for x in both),
+            "more": more, "less": less, "p": mcnemar(more, less)}
+
+
+def main_test(wanted: int = 100) -> str:
+    """Tests 6 and 7 of the plan. A model is compared only when all its tables are done."""
+    choose, done, lines = [], {}, []
+    for f in sorted(x for x in OUT.glob("*.jsonl") if not x.name.startswith("next_")):
+        data = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()]
+        name, six = data[0]["model"], first_columns(data, 6)
+        if asked := sum(r["test"] == 6 for r in data):
+            wrong = sum(x["last"]["first"] for x in six.values())
+            choose.append(f"| {name} | {asked} | {len(six)} | {wrong} | {'yes' if len(six) >= 10 and wrong >= 2 else 'no'} |")
+        if n := sum(r["test"] == 7 for r in data):
+            if n < wanted * len(WAYS[7]):
+                lines.append(f"- {name}: {n} of {wanted * len(WAYS[7])} answers so far, not compared yet")
+            else:
+                done[name] = first_columns(data, 7)
+    out = ["| Model | Asked | Finished | First column wrong | Rule fulfilled |", "|---|---|---|---|---|", *choose, "", *lines, ""]
+    tests = [(m, w, compare(x, w, "first")) for m, x in done.items() for w in ("last", "number")]
+    out += ["| Model | Way | Pairs | Wrong this way | Wrong in *apart* | Only this way | Only *apart* | p | p (Holm) "
+            "| Other columns, p |",
+            "|---|---|---|---|---|---|---|---|---|---|"] if tests else []
+    for (m, w, c), p in zip(tests, holm([c["p"] for *_, c in tests]), strict=True):
+        o = compare(done[m], w, "other")
+        out.append(f"| {m} | *{w}* | {c['pairs']} | {c['way']} | {c['base']} | {c['more']} | {c['less']} | {c['p']:.2g} "
+                   f"| {p:.2g} | {o['way']} against {o['base']}, {o['p']:.2g} |")
+    for m, x in done.items():
+        for w in WAYS[7]:
+            held = [t[w]["holds"] for t in x.values() if w in t and t[w]["first"]]
+            out.append(f"- {m}, *{w}*: {len(held)} wrong first columns. First column of the source {held.count(0)}, "
+                       f"column to leave out {held.count(12)}, another column {sum(0 < h < 12 for h in held)}, mixed {held.count(-1)}")
+    return "\n".join(out)
+
+
 def report() -> str:
     lines = []
     for f in sorted(x for x in OUT.glob("*.jsonl") if not x.name.startswith("next_")):
@@ -289,13 +363,7 @@ def report() -> str:
                 lines.append(f"- {task}, {size} by {size}: {len(rs)} tables and {len(asked) - len(rs)} unfinished, right {full}, "
                              f"half right (20% to 80%) {half}, broken {broken}. "
                              f"Wrong cells {wrong}, at the old position {stay}, by chance {chance:.1f}")
-        five: dict = {}
-        for r in data:
-            if r["test"] == 5 and "".join(r["marks"]).count("-") <= 0.2 * 144:
-                t = make(r["seed"] + 5000, 12, 12)
-                want = [t["cols"].index(c) for c in target(t, "columns")[1]]
-                bad = [a != b for a, b in zip(wrong_columns(t, r["answer"]), want, strict=True)]
-                five.setdefault(r["seed"], {})[r["check"]] = {"first": bad[0], "other": any(bad[1:]), "n": sum(bad[1:])}
+        five = first_columns(data, 5)
         first40 = set(moved_first(40))
         parts = [("first 40 tables", [x for s, x in five.items() if len(x) == 2 and s in first40]),
                  ("repeat", [x for s, x in five.items() if len(x) == 2 and s not in first40])]
@@ -322,9 +390,9 @@ def report() -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["run", "report"])
+    ap.add_argument("what", choices=["run", "report", "main"])
     ap.add_argument("--model")
-    ap.add_argument("--test", type=int, choices=[1, 2, 4, 5], default=5)
+    ap.add_argument("--test", type=int, choices=[1, 2, 4, 5, 6, 7], default=7)
     ap.add_argument("--tables", type=int, default=20)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seconds", type=float, default=3600, help="stop starting new tables after this time")
@@ -332,7 +400,7 @@ def main():
     if a.what == "run":
         run(a.model, a.test, a.tables, a.workers, a.seconds)
     else:
-        print(report())
+        print(main_test() if a.what == "main" else report())
 
 
 if __name__ == "__main__":
