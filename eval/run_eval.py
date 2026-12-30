@@ -4,7 +4,7 @@ Runs the pipeline over evaluation cases x model profiles, then writes a results 
 (eval/results/<timestamp>.json + .md) that the dashboard's Metrics page shows.
 
     # benchmark: every case in examples/ x each config
-    python -m eval.run_eval --cases examples/demo --configs config.local.json config.json
+    python -m eval.run_eval --cases examples/demo --configs config.json my_config.json
 
     # only aggregate runs that already exist (no LLM calls)
     python -m eval.run_eval --aggregate runs/* examples/sample_run
@@ -87,7 +87,7 @@ def main():
         sys.stdout.reconfigure(errors="replace")  # Windows consoles cannot print every character
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", nargs="*", default=[], help="input folders (idea.md + experimental_log.md)")
-    ap.add_argument("--configs", nargs="*", default=["config.local.json"])
+    ap.add_argument("--configs", nargs="*", default=["config.json"])
     ap.add_argument("--aggregate", nargs="*", default=None, help="existing run folders to tabulate (globs ok)")
     a = ap.parse_args()
     load_dotenv(ROOT / ".env")

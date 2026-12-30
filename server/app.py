@@ -40,7 +40,7 @@ SHORT_LABELS = {"sample-cloud": "cloud sample", "sample": "local 7B sample"}  # 
 EVAL_DIR = ROOT / "eval" / "results"
 MAX_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS", "1"))
 APPROVAL_TIMEOUT = int(os.environ.get("APPROVAL_TIMEOUT_SEC", "1800"))
-PROFILES = {"cloud": ROOT / "config.json", "local": ROOT / "config.local.json"}
+PROFILES = {"cloud": ROOT / "config.json"}
 KEY_ENVS = sorted({env for _, env in PROVIDERS.values() if env})
 
 app = FastAPI(title="Open PaperOrchestra", version="1.0.0",
@@ -50,7 +50,7 @@ _slots = threading.Semaphore(MAX_JOBS)
 ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 if ORIGINS:
     app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "PUT", "DELETE"],
-                       allow_headers=["Content-Type", "X-Edit-Code"])
+                       allow_headers=["Content-Type", "X-Edit-Code", "X-Person"])
 
 
 # ======================================================================= jobs

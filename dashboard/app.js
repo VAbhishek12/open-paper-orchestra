@@ -151,28 +151,21 @@ async function viewNew() {
           <div><label for="iters">Most revisions</label><input id="iters" type="number" placeholder="Automatic" min="0" max="5"></div>
           <div><label for="cites">Most sources</label><input id="cites" type="number" placeholder="Automatic" min="5" max="60"></div>
           <div><label for="revs">Reviewers</label><input id="revs" type="number" placeholder="Automatic" min="1" max="3"></div></div></details>`)}
-      ${card("Models", "", `<div class="pick" id="profile"><button type="button" data-v="cloud">Free cloud<small>Better papers</small></button><button type="button" data-v="local">This computer<small>Private, with Ollama</small></button></div>
-        <p class="small soft" id="profileNote" style="margin-top:12px"></p><div id="keys"></div>`)}
+      ${card("Models", "", `<p class="small soft" id="profileNote"></p><div id="keys"></div>`)}
       ${card("", "", `<label class="check" for="approve"><input type="checkbox" id="approve" checked><span>Show me the plan first<span class="hint">The agents stop after the outline, so you can change it.</span></span></label>
         <button class="primary" id="go" style="width:100%;margin-top:18px" type="submit">Start writing</button><div id="err" role="alert" style="margin-top:12px"></div>`)}
     </div></form>`;
-  let profile = "cloud";
   const prov = await api("/api/providers").catch(() => null);
   if (!$("#form")) return;
   const serverKeys = new Set((prov?.providers || []).filter(p => p.server_key).map(p => p.key_env));
   const choose = (box, v) => $$(`#${box} button`).forEach(b => { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-pressed", b.dataset.v === v); });
   const num = id => $("#" + id).value === "" ? null : +$("#" + id).value;  // empty: the agents decide
   const setSize = k => { choose("size", k); for (const f of ["iters", "cites", "revs"]) $("#" + f).value = SIZES[k][f]; };
-  const setProfile = p => {
-    profile = p; choose("profile", p);
-    const ollama = (prov?.providers || []).find(x => x.name === "ollama"), have = KEY_FIELDS.some(([e]) => serverKeys.has(e));
-    $("#profileNote").textContent = p === "local" ? (ollama?.reachable ? "Ollama is running on this computer. Nothing you write leaves it, except the paper searches." : "Ollama is not running here. Start it, or use the free cloud models.")
-      : have ? "This server already has a free key, so you can start right away." : "Paste one free key below to start.";
-    $("#keys").innerHTML = p === "local" ? "" : `<details ${have ? "" : "open"}><summary>Use your own keys</summary><div class="grid" style="gap:14px">${KEY_FIELDS.map(([env, name, url]) => `<div><label for="k_${env}">${name}<span class="hint">${serverKeys.has(env) ? "The server has one. " : ""}<a href="${url}" target="_blank" rel="noopener">Get a free key</a></span></label><input id="k_${env}" type="password" autocomplete="off" placeholder="Optional"></div>`).join("")}<p class="small soft">Keys are used for this paper only. They stay in memory while it runs and are never saved.</p></div></details>`;
-  };
-  setSize("full"); setProfile("cloud");
+  const have = KEY_FIELDS.some(([e]) => serverKeys.has(e));
+  $("#profileNote").textContent = have ? "Free, open models. This server already has a free key, so you can start right away." : "Free, open models. Paste one free key below to start.";
+  $("#keys").innerHTML = `<details ${have ? "" : "open"}><summary>Use your own keys</summary><div class="grid" style="gap:14px">${KEY_FIELDS.map(([env, name, url]) => `<div><label for="k_${env}">${name}<span class="hint">${serverKeys.has(env) ? "The server has one. " : ""}<a href="${url}" target="_blank" rel="noopener">Get a free key</a></span></label><input id="k_${env}" type="password" autocomplete="off" placeholder="Optional"></div>`).join("")}<p class="small soft">Keys are used for this paper only. They stay in memory while it runs and are never saved.</p></div></details>`;
+  setSize("full");
   $("#size").onclick = e => { const b = e.target.closest("button"); if (b) setSize(b.dataset.v); };
-  $("#profile").onclick = e => { const b = e.target.closest("button"); if (b) setProfile(b.dataset.v); };
   for (const f of ["figs", "iters", "cites", "revs"]) $("#" + f).oninput = () => choose("size", "");
   const save = () => localStorage.setItem("draft", JSON.stringify({ idea: $("#idea").value, log: $("#log").value, guide: $("#guide").value, refs: $("#refs").value, format: $("#format").value }));
   const noteFormat = () => { $("#formatNote").textContent = `${formatNote(formats.find(f => f.id === $("#format").value))} The text is written for this length and shortened if it runs over.`; };
@@ -191,7 +184,7 @@ async function viewNew() {
     KEY_FIELDS.forEach(([env]) => { const v = $("#k_" + env)?.value.trim(); if (v) api_keys[env] = v; });
     $("#go").disabled = true; $("#go").textContent = "Starting…"; $("#err").innerHTML = "";
     try {
-      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ idea: $("#idea").value, experimental_log: $("#log").value, guidelines: $("#guide").value, references: $("#refs").value, format: $("#format").value, profile, api_keys, max_figures: num("figs"), refine_iterations: num("iters"), max_citations: num("cites"), n_reviewers: num("revs"), approve_outline: $("#approve").checked }) });
+      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ idea: $("#idea").value, experimental_log: $("#log").value, guidelines: $("#guide").value, references: $("#refs").value, format: $("#format").value, api_keys, max_figures: num("figs"), refine_iterations: num("iters"), max_citations: num("cites"), n_reviewers: num("revs"), approve_outline: $("#approve").checked }) });
       location.hash = "#/job/" + job.id;
     } catch (ex) { fail(ex.message); $("#go").disabled = false; $("#go").textContent = "Start writing"; }
   };
@@ -415,8 +408,7 @@ async function viewModels(_a, _s, current) {
   const table = chains => `<div class="flush scroll"><table class="stack"><thead><tr><th>Agent</th><th>Models, in the order they are tried</th></tr></thead><tbody>${Object.entries(chains).map(([role, chain]) => `<tr><td><b>${esc(JOB[role] || role)}</b><div class="small soft">${esc(role)}</div></td><td><ol class="chain">${chain.map(m => `<li class="${seen.has(m) ? "used" : ""} ${ready.has(m.split(":")[0]) ? "" : "off"}">${esc(m)}</li>`).join("")}</ol></td></tr>`).join("")}</tbody></table></div>`;
   view().innerHTML = `${head("Models", "Every model used here has open weights and is free to call. Each agent has a list. If the first model is busy or gone, the next one takes over, so one failure does not stop a paper.")}
   ${card("Free cloud models", "Green has already answered in a paper on this server. A dashed box means this server has no key for that provider.", table(prov.profiles.cloud || {}))}
-  ${card("On your own computer", "With Ollama. Private and free, but small models write weaker papers.", table(prov.profiles.local || {}))}
-  ${card("Where a model can come from", "Any of these eight works in the config file. Key values are never shown. A paid OpenRouter model is refused by the code.", `<div class="flush scroll"><table class="stack"><thead><tr><th>Provider</th><th>Setting</th><th>On this server</th></tr></thead><tbody>${prov.providers.map(p => { const [n, url] = PROVIDER_INFO[p.name] || [p.name, "#"], ok = ready.has(p.name); return `<tr><td><a href="${url}" target="_blank" rel="noopener">${esc(n)}</a></td><td class="mono">${esc(p.key_env || "no key needed")}</td><td><span class="tag ${ok ? "good" : ""}">${ok ? (p.key_env ? "Key set" : "Running") : (p.key_env ? "No key" : "Not running")}</span></td></tr>`; }).join("")}</tbody></table></div>`)}`;
+  ${card("Where a model can come from", "Any of these works in the config file. Key values are never shown. A paid OpenRouter model is refused by the code.", `<div class="flush scroll"><table class="stack"><thead><tr><th>Provider</th><th>Setting</th><th>On this server</th></tr></thead><tbody>${prov.providers.filter(p => p.key_env).map(p => { const [n, url] = PROVIDER_INFO[p.name] || [p.name, "#"], ok = ready.has(p.name); return `<tr><td><a href="${url}" target="_blank" rel="noopener">${esc(n)}</a></td><td class="mono">${esc(p.key_env || "no key needed")}</td><td><span class="tag ${ok ? "good" : ""}">${ok ? (p.key_env ? "Key set" : "Running") : (p.key_env ? "No key" : "Not running")}</span></td></tr>`; }).join("")}</tbody></table></div>`)}`;
   labelCells(view());
 }
 

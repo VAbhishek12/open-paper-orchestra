@@ -1,8 +1,8 @@
-"""MCP server: exposes the PaperOrchestra agents as tools for Claude Desktop, Cursor and other MCP clients.
+"""MCP server: exposes the PaperOrchestra agents as tools for Cursor and other MCP clients.
 
 Run:  python -m orchestra.mcp_server          (stdio transport)
 
-Claude Desktop config (claude_desktop_config.json):
+Settings of the client, usually a JSON file:
     {"mcpServers": {"paper-orchestra": {"command": "python", "args": ["-m", "orchestra.mcp_server"],
                                          "cwd": "<path to this repo>"}}}
 """
@@ -92,14 +92,13 @@ def check_paper(tex: str, bibtex: str = "", idea: str = "", experimental_log: st
 
 
 @mcp.tool()
-def write_paper(idea: str, experimental_log: str, guidelines: str = "", profile: str = "local", format: str = "",
-                references: str = "") -> dict:
+def write_paper(idea: str, experimental_log: str, guidelines: str = "", format: str = "", references: str = "") -> dict:
     """Start the full five-agent pipeline (outline, figures, literature, writing, review/refine) in the
-    background. profile is "local" (Ollama) or "cloud" (free API keys from .env). format is an id from list_formats.
+    background, on the free API models in config.json. format is an id from list_formats.
     references: papers to cite, as BibTeX or one title, DOI or arXiv link per line. Returns a job id; poll it with
     paper_status."""
     from .pipeline import PaperOrchestra
-    cfg = json.loads((ROOT / ("config.local.json" if profile == "local" else "config.json")).read_text(encoding="utf-8"))
+    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
     if format:
         cfg["format"] = formats.get(format).id
     jid = time.strftime("mcp-%Y%m%d-%H%M%S")

@@ -22,7 +22,6 @@ site/
 .venv/
 venv/
 *.egg-info/
-.claude/
 docs/overleaf/code/
 
 # bundled example runs are kept whole (must stay after the patterns above)

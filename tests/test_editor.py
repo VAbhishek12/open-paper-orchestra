@@ -165,12 +165,11 @@ def test_paid_models_are_refused(monkeypatch):
         LLM(["openrouter:some/model"], keys={"OPENROUTER_API_KEY": "x"}).chat("hi")
 
 
-def test_default_configs_use_no_paid_or_closed_models():
-    root = Path(__file__).resolve().parent.parent
-    for name in ("config.json", "config.local.json"):
-        cfg = json.loads((root / name).read_text(encoding="utf-8"))
-        specs = [s for chain in cfg["models"].values() for s in chain]
-        assert specs and not any(costs_money(s) or s.startswith("gemini:") for s in specs)
+def test_default_models_are_free_open_and_work_on_a_host():
+    """No paid model, no closed model, and nothing that needs a program on the user's own computer."""
+    cfg = json.loads((Path(__file__).resolve().parent.parent / "config.json").read_text(encoding="utf-8"))
+    specs = [s for chain in cfg["models"].values() for s in chain] + cfg["rag"]["embeddings"]
+    assert specs and not any(costs_money(s) or s.startswith(("gemini:", "ollama:", "lmstudio:")) for s in specs)
 
 
 # -------------------------------------------------------------------- literature

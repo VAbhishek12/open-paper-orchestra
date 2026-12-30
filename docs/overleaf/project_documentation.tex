@@ -34,8 +34,8 @@ Research, showed that splitting the job across several specialised agents gives 
 
 Google's version runs on Gemini and internal tools. This project rebuilds the same design with free and open parts:
 \begin{itemize}
-\item \textbf{Models:} open-weight models on the free tiers of NVIDIA NIM, OpenRouter and Groq, or a local
-model through Ollama. A paid model is refused by the code. Every agent has a list of backup models, so the run continues if one provider fails.
+\item \textbf{Models:} open-weight models on the free tiers of NVIDIA NIM, OpenRouter and Groq, called over
+the internet, so the project works the same on a laptop and on a free host. A paid model is refused by the code. Every agent has a list of backup models, so the run continues if one provider fails.
 \item \textbf{Search:} Semantic Scholar, OpenAlex, Crossref and arXiv, which are all free.
 \item \textbf{Figures:} draw.io for diagrams and matplotlib for charts, with a free vision model checking each picture.
 \item \textbf{PDF:} Tectonic, TeX Live or MiKTeX, with the official style files of each conference.
@@ -243,8 +243,8 @@ closest to our work first. PDFs are downloaded at most once every 3 seconds, as 
 chunk. The reference list is removed first because it is full of other paper titles that confuse keyword search.
 \item \textbf{Keyword search:} BM25, written in about 30 lines, with no extra library.
 \item \textbf{Meaning search (optional):} chunks are also ranked by cosine similarity with an
-embedding model: \code{nomic-embed-text} on Ollama, or NVIDIA's open embedding model when there is no Ollama. If
-neither answers, keyword search does the job alone.
+embedding model, Nemotron 3.5 Embed on NVIDIA or OpenRouter. This free model is often out of service. Then keyword
+search does the job alone. The sample paper was made with \code{nomic-embed-text} on Ollama.
 \item \textbf{Merging:} the two rankings are merged with Reciprocal Rank Fusion, $\text{score}(c) = \sum_r 1/(60 +
 \text{rank}_r(c))$. RRF needs no tuning and works even when the two scores are on different scales.
 \item \textbf{Variety:} at most two chunks per paper, six in total, so one long paper cannot fill the prompt.
@@ -289,7 +289,7 @@ model has failed does the agent see an error.}
 
 \begin{table}[!htbp]
 \centering\small
-\caption{Default free model chains (cloud profile), tested on 22 December 2026. All have open weights. Free catalogues change; \code{docs/check\_models.py} shows which names still work.}
+\caption{Default free model chains, tested on 22 December 2026. All have open weights. Free catalogues change; \code{docs/check\_models.py} shows which names still work.}
 \begin{tabularx}{\linewidth}{lY}
 \toprule
 \textbf{Role} & \textbf{Chain, first choice first} \\
@@ -297,19 +297,17 @@ model has failed does the agent see an error.}
 Outline & Qwen4 35B (NVIDIA), Nemotron 3.5 Super VL (NVIDIA), GLM 5.3 (OpenRouter free), Nemotron 3.5 Lightning \\
 Literature & Nemotron 3.5 Lightning (NVIDIA), gpt-oss-120b (Groq), Lightning (OpenRouter free), Qwen4 35B \\
 Plot & Qwen4 35B, gpt-oss-120b (Groq), Nemotron 3.5 Lightning \\
-Vision critic & Qwen3.8 27B (Groq), Nemotron 3.5 Super VL (NVIDIA, then OpenRouter free), Gemma 4 31B (OpenRouter free), Qwen3-VL 4B (Ollama) \\
+Vision critic & Qwen3.8 27B (Groq), Nemotron 3.5 Super VL (NVIDIA, then OpenRouter free), Gemma 4 31B (OpenRouter free) \\
 Writer, refiner & Qwen4 35B, GLM 5.3 (OpenRouter free), GLM 5.3 Flash (NVIDIA), Nemotron 3.5 Super VL, Lightning \\
 Editor & Qwen4 35B, Nemotron 3.5 Super VL, Nemotron 3.5 Lightning \\
 Reviewer & Nemotron 3.5 Super VL, Nemotron 3.5 Lightning, then both on OpenRouter free \\
-Embeddings (RAG) & \code{nomic-embed-text} (Ollama), Nemotron 3.5 Embed 8B (NVIDIA) \\
+Embeddings (RAG) & Nemotron 3.5 Embed 8B (NVIDIA, then OpenRouter free), Nemotron 3.5 Embed 1B (NVIDIA) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The local profile (\code{config.local.json}) uses Ollama with \code{qwen2.5:7b} for text and
-\code{qwen3-vl:4b-instruct} for vision. It needs no keys and works offline (except paper search). We call Ollama's own
-\code{/api/chat} endpoint so we can set the context size to 16,384 tokens; the OpenAI-style endpoint ignores this
-setting and silently cuts long prompts at 4,096 tokens.
+An earlier version could also run fully on a laptop with Ollama and a 7B model; the local sample paper comes from it. It was
+taken out of the default setup, because a free host cannot run such a model.
 
 The writer was picked by a test, not by its size. Several models wrote the same Experiments section from the same log.
 Qwen4 35B got every number right and explained the results best. A larger model, gpt-oss-120b, made up a finding, so it
@@ -408,7 +406,7 @@ backend address.
 \end{figure}
 
 \subsection{MCP server}
-\code{orchestra/mcp\_server.py} exposes the main tools over the Model Context Protocol, so Cursor, Claude Desktop or
+\code{orchestra/mcp\_server.py} exposes the main tools over the Model Context Protocol, so Cursor or
 any MCP client can use them: \code{search\_literature}, \code{verify\_citation}, \code{render\_figure},
 \code{list\_formats}, \code{check\_paper}, \code{write\_paper} and \code{paper\_status}.
 
@@ -513,10 +511,9 @@ copy .env.example .env          # add at least one free key (see docs/API_KEYS.m
 python -m uvicorn server.app:app --port 7860
 # open http://localhost:7860, open "Write a paper", press "Fill in the demo example", then "Start writing"
 \end{lstlisting}
-Fully local, with no keys:
+From the command line:
 \begin{lstlisting}[language=bash]
-ollama pull qwen2.5:7b
-python run.py --inputs examples/demo --out runs/demo --config config.local.json --approve-outline
+python run.py --inputs examples/demo --out runs/demo --approve-outline
 \end{lstlisting}
 A LaTeX engine (MiKTeX or TeX Live) is needed for PDFs. The Docker image already has one.
 

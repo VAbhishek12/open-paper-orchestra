@@ -140,13 +140,13 @@ watch and check.
 
 \subsection{MCP: the Model Context Protocol}
 MCP is an open standard for connecting AI applications to tools and data. Instead of writing a custom integration for
-every app, you write one MCP server and any MCP client (Claude Desktop, Claude Code, Cursor, IDE plugins, your own
+every app, you write one MCP server and any MCP client (Cursor, IDE plugins, your own
 agent) can use it.
 
 \begin{figure}[!htbp]
 \centering
 \begin{tikzpicture}
-\node[user] (h) at (0,0) {MCP client\\(Claude Desktop,\\Cursor, an agent)};
+\node[user] (h) at (0,0) {MCP client\\(Cursor,\\another agent)};
 \node[box] (s) at (5,0) {MCP server\\\code{orchestra/mcp\_server.py}};
 \node[tool] (t1) at (10,1.2) {search\_literature};
 \node[tool] (t2) at (10,0.4) {verify\_citation};

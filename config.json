@@ -65,8 +65,9 @@
     "fulltext_papers": 12,
     "top_k": 6,
     "embeddings": [
-      "ollama:nomic-embed-text",
-      "nvidia:nvidia/nemotron-3.5-embed-8b"
+      "nvidia:nvidia/nemotron-3.5-embed-8b",
+      "openrouter:nvidia/nemotron-3.5-embed-8b:free",
+      "nvidia:nvidia/nemotron-3.5-embed-1b"
     ]
   },
   "cutoff_date": null,

@@ -4,7 +4,7 @@ fetch full text (arXiv) -> chunk -> index (BM25, plus embeddings if available)
 -> retrieve the best passages for each section -> put them in the writer's prompt.
 
 Everything works with keyword search alone. Embeddings are an optional upgrade:
-set cfg["rag"]["embeddings"] to e.g. "ollama:nomic-embed-text" or "gemini:gemini-embedding-001".
+set cfg["rag"]["embeddings"] to a list such as ["nvidia:nvidia/nemotron-3.5-embed-8b"]; the first one that answers is used.
 Both rankings are merged with Reciprocal Rank Fusion (RRF).
 """
 from __future__ import annotations

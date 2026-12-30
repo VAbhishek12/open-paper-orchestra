@@ -180,7 +180,7 @@ to a person.
 \textbf{2. ``We can't send our data to an outside model.''}
 Ask which data, which rules (GDPR, HIPAA, contracts) and who decides. Options: a provider with a data processing
 agreement and no training on their data; a cloud region they approve; an open model hosted in their own cloud
-(this project's Ollama profile shows the same code can run fully local); removing personal data before calls.
+(an early version of this project ran fully on a laptop with Ollama, with the same code); removing personal data before calls.
 
 \textbf{3. ``The agent is too slow.''}
 Measure first: which step takes the time (traces, p95 per agent). Then: run independent steps in parallel, use a

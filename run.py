@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""CLI: python run.py --inputs examples/demo --out runs/demo [--config config.local.json] [--resume]"""
+"""CLI: python run.py --inputs examples/demo --out runs/demo [--config my_config.json] [--resume]"""
 import argparse
 import json
 import sys

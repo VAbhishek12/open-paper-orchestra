@@ -1,7 +1,7 @@
 # Free API keys: what to get and where to put them
 
 Everything here is free, and every model used by default has open weights. You don't need every key. The NVIDIA key
-alone runs the whole cloud profile. More keys give the system backups when one provider is slow or out of free quota.
+alone runs everything. More keys give the system backups when one provider is slow or out of free quota.
 
 | Priority | Provider | Used for | Get it at | Goes in `.env` as |
 |---|---|---|---|---|
@@ -14,8 +14,11 @@ alone runs the whole cloud profile. More keys give the system backups when one p
 | - | OpenAlex | paper search. Works without a key, but then everybody on your network shares a small daily amount | https://openalex.org/settings/api | `OPENALEX_API_KEY` (free, recommended) |
 | - | Crossref, arXiv | paper search | no key needed | - |
 
-With [Ollama](https://ollama.com) you need no key at all. `ollama pull nomic-embed-text` is worth doing even with cloud
-models: it lets the system search the cited papers by meaning, not only by words.
+All models are called over the internet, so the same keys work on your computer and on a host like Render. Nothing has to be
+installed for the models.
+
+The search inside papers works by words, and also by meaning when a free embedding model (Nemotron 3.5 Embed) answers. That
+model is often out of service. Then the search by words does the job alone.
 
 For hosting you also need free accounts (no keys to paste anywhere):
 

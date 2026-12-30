@@ -57,7 +57,7 @@ def test_providers_never_return_key_values(client, monkeypatch):
     assert "secret-test-value-123" not in r.text
     gem = next(p for p in body["providers"] if p["name"] == "gemini")
     assert gem["server_key"] is True
-    assert set(body["profiles"]) == {"cloud", "local"} and "writer" in body["profiles"]["cloud"]
+    assert set(body["profiles"]) == {"cloud"} and "writer" in body["profiles"]["cloud"]
 
 
 def test_samples_are_listed_once(client, tmp_path):
