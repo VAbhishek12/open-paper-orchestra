@@ -4,6 +4,7 @@ Needs PyTorch and transformers. Made for the notebook research/look_inside.ipynb
 """
 from __future__ import annotations
 
+import gc
 import random
 import re
 
@@ -48,6 +49,12 @@ class Inside:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch, self.name = torch, name
+        gc.collect()  # the model before this one keeps its GPU memory until Python has cleaned up
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        gpus = torch.cuda.device_count()
+        if how.get("device_map") == "auto" and gpus > 1:  # leave room on every GPU for the attention tables
+            how.setdefault("max_memory", {i: torch.cuda.get_device_properties(i).total_memory - 3 * 2**30 for i in range(gpus)})
         self.tok = AutoTokenizer.from_pretrained(name)
         self.model = AutoModelForCausalLM.from_pretrained(name, attn_implementation="eager", **how).eval()
         self.layers = self.model.model.layers

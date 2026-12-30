@@ -35,6 +35,11 @@ What the wrong first column holds:
 
 **What comes next:** GPT-OSS 20B, and test 8, which blocks the look at that number inside a small model.
 
+**Test 8, first try (30 December 2026, Kaggle, 2 x T4).** The two smaller models do not make the mistake, so they cannot show where it
+comes from: Qwen2.5 1.5B wrote the right first number in 20 of 20 tables, Qwen2.5 3B in 19 of 20, and neither ever wrote the first
+source number. The third, Qwen2.5 7B, stopped because the GPU memory was full. The program now clears the memory between two models.
+The tables and the rule for choosing a model are unchanged. If 7B does not make the mistake either, that is the result.
+
 ## Earlier tests
 
 First results, 30 December 2026. **One model has finished test 4** (Nemotron 3.5 Lightning, 30B, thinking switched off, temperature 0,
