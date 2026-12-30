@@ -24,7 +24,7 @@ jobs:
           person="X-Person: $(openssl rand -hex 32)"
           pid=$(curl -sf -H "$person" -H "Content-Type: application/json" -d '{"run":"sample-cloud","name":"Test"}' localhost:7860/api/projects | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
           curl -s -H "$person" -H "Content-Type: application/json" -d '{"name":"Test"}' localhost:7860/api/projects/$pid/build > build.json || true
-          head -c 300 build.json
+          head -c 300 build.json; echo
           peak=$(docker exec small sh -c "cat /sys/fs/cgroup/memory.peak" || echo 0)
           echo "::notice::highest memory use $((peak / 1048576)) MB of 512 MB, stopped for memory: $(docker inspect -f '{{.State.OOMKilled}}' small)"
           docker logs small 2>&1 | tail -5
