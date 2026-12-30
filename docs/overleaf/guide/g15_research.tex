@@ -1,0 +1,191 @@
+% =====================================================================
+\section{Research: From a Bug to a Question}
+Most projects stop when a bug is fixed. This one went a step further and asked why the bug happens at all. This chapter
+shows how that was done, what came out, and how to talk about it. It is the most useful chapter if you apply for a
+research post, such as a pre-doctoral position, and it also helps in any interview about evaluation.
+
+\subsection{Where the question came from}
+The writer copied a results table from the author's log into LaTeX. Every number in its table was real. But 20 cells held the
+value of another method. A check that asks ``does this number exist in the log?'' finds nothing wrong there.
+
+The repair was simple: code now looks up each cell by its row name and column name (\code{facts.py}). The question behind it is harder:
+
+\begin{center}
+\emph{Why does a language model put a real number into the wrong cell?}
+\end{center}
+
+It matters, because such a mistake looks right. Nobody sees it when reading, and most automatic checks do not see it either.
+
+\subsection{The path of the study}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\node[warn] (a) at (0,0) {A real mistake:\\20 wrong cells};
+\node[box] (b) at (3.7,0) {A guess that\\can be wrong};
+\node[data] (c) at (7.4,0) {Plan written down\\before the test};
+\node[tool] (d) at (11.2,0) {Made-up tables,\\one change};
+\node[tool] (e) at (11.2,-2.2) {Code counts\\wrong columns};
+\node[decision] (f) at (7.4,-2.2) {fits the\\guess?};
+\node[agent] (g) at (3.7,-2.2) {New tables and\\more models};
+\node[agent] (h) at (0,-2.2) {Look inside a\\small model};
+\draw[arr] (a) -- (b); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d); \draw[arr] (d) -- (e); \draw[arr] (e) -- (f);
+\draw[arr] (f) -- node[lbl, above]{yes} (g); \draw[arr] (g) -- (h);
+\draw[arr] (f.south) -- ++(0,-0.6) -| node[lbl, pos=0.25, below]{no: say so, make a new guess} (13.4,-1) |- ([yshift=9mm]b.north) -- (b.north);
+\end{tikzpicture}
+\caption{How the study works. A guess that does not fit is reported too.}
+\end{figure}
+
+\subsection{How to make a fair test}
+\begin{itemize}
+\item \textbf{Made-up tables.} Method names, benchmark names and numbers are random. The model cannot know them from its
+training, so a right cell must come from the table in front of it.
+\item \textbf{Change one thing.} The same table is asked in several ways that differ in one point only. Everything else stays the same.
+\item \textbf{Code judges.} A program compares each cell with the source. No model gives marks, so there is no taste in the result.
+\item \textbf{Fix the plan first.} The guess, the number of tables and the test are written down before the first answer. Otherwise it is
+easy to stop when the numbers look good, or to pick the comparison that worked. This is called \emph{pre-registration}.
+\item \textbf{Say what would prove you wrong.} A guess that fits every result says nothing.
+\item \textbf{Count the right thing.} The model gets a whole column wrong, the same in every row. Twelve wrong cells in one column are one
+mistake, not twelve. So the study counts tables, not cells.
+\end{itemize}
+
+\subsection{The guess: the start of a row pulls}
+First tests showed that a new \emph{row} order was never a problem (40 of 40 tables right), but a new \emph{column} order went wrong
+in 16 of 38 tables. The mistake was not random. When the first written column was wrong, it held the first column of the source.
+
+That gave a guess. In the source, a row name is always followed by the first number. When the model writes the same row name again,
+it tends to go on with what came after that name before.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[cell/.style={draw=black!40, minimum width=17mm, minimum height=7mm, align=center, fill=white}]
+\node[font=\small\bfseries, anchor=west] at (-1,1.0) {The source};
+\node[cell, fill=cAgent] (n) at (0,0.3) {Method A}; \node[cell, fill=cWarn] (x) at (1.7,0.3) {71.3};
+\node[cell] at (3.4,0.3) {64.8}; \node[cell, fill=cTool] (y) at (5.1,0.3) {58.2};
+\node[font=\footnotesize] at (1.45,-0.35) {column 1}; \node[font=\footnotesize] at (5.1,-0.35) {column 3};
+\node[font=\small\bfseries, anchor=west] at (7.6,1.0) {The new table: column 3 comes first};
+\node[cell, fill=cAgent] (m) at (8.6,0.3) {Method A}; \node[cell, dashed] (q) at (10.3,0.3) {?};
+\node[font=\footnotesize, align=left, anchor=west] at (11.4,0.5) {right: 58.2};
+\node[font=\footnotesize, align=left, anchor=west, text=red!60!black] at (11.4,0.1) {pulled in: 71.3};
+\draw[arr, draw=red!60!black] ([xshift=7mm]x.south) -- ++(0,-1.0) -| (q.south);
+\end{tikzpicture}
+\caption{After ``Method A'' the model should write 58.2. The number that followed ``Method A'' before is 71.3.}
+\end{figure}
+
+Inside a language model there are known parts that work like this. They are called \textbf{induction heads}: they look for an
+earlier place with the same word and copy what came next.
+
+\subsection{The main test}
+Every table has one extra column, ``Check'', that the model must leave out. Only its place and content change:
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Three ways to ask about the same table}
+\begin{tabularx}{\linewidth}{llY}
+\toprule
+\textbf{Way} & \textbf{What follows the row name in the source} & \textbf{What the guess says} \\
+\midrule
+last & the first number & It is pulled in, so the first column is often wrong \\
+apart & the word ``ok'' & Nothing to pull in, so fewer mistakes \\
+number & a number that must be left out & This number is pulled in, although the model was told to leave it out \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Eight open models were asked about 12 tables first. Only a model that makes the mistake can show its cause, so those that got the first
+column wrong at least twice went on to 100 new tables. Three did. Two of them are finished:
+
+\begin{table}[!htbp]
+\centering\small
+\caption{In how many tables was the first written column wrong? (30 December 2026)}\label{tab:guidestudy}
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Model} & \textbf{Way} & \textbf{Tables} & \textbf{Wrong} & \textbf{Wrong in \emph{apart}} & \textbf{p (Holm)} \\
+\midrule
+Nemotron 3.5 Lightning 30B & last & 95 & 34 & 19 & 0.023 \\
+Nemotron 3.5 Lightning 30B & number & 97 & 31 & 19 & 0.023 \\
+Nemotron 3 Nano Omni 30B & last & 94 & 57 & 46 & 0.071 \\
+Nemotron 3 Nano Omni 30B & number & 99 & 75 & 49 & 0.000025 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The statistics, one step at a time}
+\textbf{Why pairs?} Some tables are harder than others. When the same table is asked in both ways, its difficulty cancels out. Tables where
+both ways were right, or both wrong, say nothing about the difference. Only the others count.
+
+\textbf{McNemar's test.} For Lightning, \emph{last} against \emph{apart}: in 23 tables only \emph{last} was wrong, in 8 only
+\emph{apart}. If the way made no difference, these 31 tables would fall to either side like a coin. The chance of a split of 23 to 8 or
+more uneven is
+\[
+p = 2\sum_{k=0}^{8}\binom{31}{k}\left(\tfrac12\right)^{31} \approx 0.011 .
+\]
+
+\textbf{Holm's correction.} Four comparisons mean four chances to be lucky. So the smallest p-value is multiplied by 4, the next one by 3, then
+by 2 and by 1, and a later value may never be smaller than an earlier one:
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Comparison} & \textbf{p} & \textbf{times} & \textbf{after Holm} \\
+\midrule
+Nano Omni, number & 0.0000062 & 4 & 0.000025 \\
+Lightning, number & 0.0075 & 3 & 0.023 \\
+Lightning, last & 0.011 & 2 & 0.021, raised to 0.023 \\
+Nano Omni, last & 0.071 & 1 & 0.071 \\
+\bottomrule
+\end{tabular}
+\end{center}
+When the third model is done there will be six comparisons, and these values will change a little.
+
+\begin{pitfall}
+A p-value of 0.011 does not mean ``the guess is right with 98.9\%''. It means: if there were no difference, a result this uneven or more would
+come up in about 1 of 90 studies.
+\end{pitfall}
+
+\subsection{What the result says, and what it does not say}
+\begin{itemize}
+\item \textbf{The mistake has a pattern.} In \emph{last}, a wrong first column held the first column of the source in 82 of 91 cases.
+\item \textbf{Strongest result:} in Nano Omni the number that must be left out was written anyway, in 63 of 75 wrong tables. In Lightning
+this happened in only 9 of 31.
+\item \textbf{Not the same in both models:} a word in between helped Lightning clearly. In Nano Omni the difference is too small to be sure.
+\item \textbf{Against the simple guess:} in Lightning the \emph{other} columns changed about as much (55 wrong tables against 39). The plan had
+said before the test that this would count against the guess. So the extra column changes the whole task, not only the start of a row.
+\item \textbf{Not the whole story:} even in \emph{apart} the first column was wrong in 19 to 49 tables.
+\end{itemize}
+A fair summary in one sentence: \emph{the number after the row name does pull, but how strongly depends on the model, and it explains only a part of the mistakes.}
+
+\subsection{Looking inside a model}
+The tests so far look at answers from outside. The next test opens a small model, Qwen2.5, whose weights are free.
+
+\begin{enumerate}
+\item \textbf{Measure.} Before the model writes the first number, compare how likely it finds the right one and the pulled-in one. The
+difference is called the \emph{gap}. It shows a pull even when the answer is still right.
+\item \textbf{Find.} An attention head decides which earlier words the model looks at. Search for the 10 heads that look most at the number after the
+row name.
+\item \textbf{Block.} Stop only this look, only in these heads. If the gap grows, they help to cause the mistake.
+\item \textbf{Control.} Block the same look in 10 other heads of the same layers. Without this step, any change could come from blocking as such.
+\end{enumerate}
+Step 2 alone shows only that two things happen together. Step 3 changes one of them and watches the other, and that is what makes it a test of a
+\emph{cause}. The notebook is \code{research/look\_inside.ipynb}. It has passed a small trial, but the real run is not finished, so there is
+no result to report yet.
+
+\begin{selfcheck}
+\begin{enumerate}
+\item Why are the tables made up, and why does code judge the answers?
+\item What is a paired test, and which tables count in McNemar's test?
+\item Why multiply p-values when there are several comparisons?
+\item Which result in this study speaks against the guess?
+\item Why are control heads needed when heads are blocked?
+\end{enumerate}
+\end{selfcheck}
+
+\begin{interview}
+\textbf{Q: Tell me about a research question you worked on.} ``My paper writer once mixed up a results table. Every number was real, but 20 cells were in
+the wrong place. I fixed it with code, but I wanted to know why it happens. I made random tables, wrote my guess and the test down first, and asked
+each model about the same table in three ways. In one model, a number I had told it to leave out was written in 63 of the 75 tables it got wrong. But my
+simple guess did not hold fully: in the other model, columns that should not change did change. I report both. The next step is to block the attention heads that
+look at that number in a small open model, with other heads as a control.''
+
+\textbf{Q: What would you do with more time?} ``More models, tables of other shapes, and a cure. If the start of a row pulls, then a different way of
+writing the table should reduce the mistakes, and that is easy to test.''
+\end{interview}

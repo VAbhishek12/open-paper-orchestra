@@ -41,7 +41,7 @@ user; read the port from \code{\$PORT} because hosts set it; add a health check;
 \draw[arr] (pg) -- (pages); \draw[arr] (rd) -- (api);
 \draw[arr] (u) -- (pages); \draw[arr] (pages) -- node[lbl, right]{API + SSE} (api);
 \end{tikzpicture}
-\caption{One push updates tests, the dashboard and the backend.}
+\caption{The full setup. The live site of this project is simpler: Render serves the dashboard and the backend from one address.}
 \end{figure}
 
 \begin{table}[!htbp]
@@ -67,6 +67,21 @@ Free servers sleep and lose their disk. On Render, a paper written yesterday may
 finished sample run inside the image (this project ships two: \code{examples/sample\_run} and \code{examples/sample\_cloud\_run}) and tell users to download their
 PDF. For real use, store runs in object storage (S3, R2, GCS) and job records in a database.
 \end{pitfall}
+
+\subsection{Before a site goes live: think like a stranger}
+The project runs at \url{https://paper-orchestra.onrender.com}. Before it went online, one question was asked for every button: what happens
+if somebody I do not know presses it?
+\begin{itemize}
+\item \textbf{Start a paper.} It would have used the owner's API keys, and a few visitors could have used up the free daily limits. Now the
+server's keys work only with a code (\code{EDIT\_CODE}). Everybody else can paste a free key of their own.
+\item \textbf{Build a PDF.} LaTeX runs text that strangers typed. It gets no API keys in its environment any more, on top of the older rules
+(no outside programs, no files outside the paper's folder).
+\item \textbf{Guess the code.} The code is compared with \code{hmac.compare\_digest}, so the time of the answer gives nothing away.
+\end{itemize}
+A test acts as the stranger: no code, a wrong code, an own key. The same calls were then sent to the live site, and it refused them with error 401.
+
+\textbf{Does it fit into 512 MB?} Do not guess, measure. GitHub Actions starts the Docker image with the memory limit of the free host, opens the
+example paper in the editor and builds its PDF. Writing a whole new paper in 512 MB has not been tested yet.
 
 \subsection{Configuration and secrets}
 Follow the twelve-factor rule: configuration comes from the environment, not the code.
@@ -94,12 +109,13 @@ Prompt injection & Instructions hidden in a retrieved PDF & Text cleaned and mar
 Running model code & Plot code that deletes files & Never done. Models fill in forms, our code draws \\
 LaTeX tricks & A paper that reads \code{.env} & No outside programs; in Docker LaTeX only reads the paper's folder \\
 Strangers editing & Someone wipes a shared paper & Invite link, rights for each person, saved versions \\
+Strangers using your keys & A visitor starts 50 papers & Server keys need a code; others bring their own key; tested \\
 Abuse and cost & Many jobs at once & One job at a time; preflight check; free tiers cap spend \\
 Cross-site calls & Another site calling your API & CORS only for \code{ALLOWED\_ORIGINS} \\
 \bottomrule
 \end{tabularx}
 \end{table}
-Not done yet, and good to mention: user accounts and per-user rate limits, an API token for the whole backend, and a
+Not done yet, and good to mention: papers on the public site can be read by every visitor; user accounts and per-user rate limits, an API token for the whole backend, and a
 separate container for each LaTeX build.
 
 \subsection{System design: from demo to 1,000 users}

@@ -83,7 +83,8 @@ For your own paper, make a folder with `idea.md` and `experimental_log.md`, like
 
 ## Put it online for free
 
-1. On [Render](https://render.com) choose **New → Blueprint** and pick this repository. Paste your free keys when it asks.
+1. On [Render](https://render.com) choose **New → Blueprint** and paste the address of this repository under **Public Git Repository**.
+   Then paste your free keys. They stay on Render.
 2. Open the address Render gives you. The dashboard and the editor are both there.
 
 Render's free plan sleeps after 15 minutes without visitors and forgets its files on a restart, so download the papers you

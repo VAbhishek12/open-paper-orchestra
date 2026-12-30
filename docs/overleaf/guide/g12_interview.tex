@@ -121,8 +121,9 @@ data, no model-written code, an edit code, per-user limits.
 TestClient, CI on every push.
 \item \textbf{What do you monitor in production?} Error rate, fallback rate, p95 latency per agent, tokens and cost
 per job, quality scores, user feedback.
-\item \textbf{How do you deploy?} Docker image; Render for the backend, GitHub Pages for the dashboard; env vars for
-keys; health check; CI before deploy.
+\item \textbf{How do you deploy?} One Docker image on Render serves the backend and the dashboard; env vars for keys; health check;
+CI before deploy, with a test that gives the image only 512 MB of memory, like the free host.
+\item \textbf{What did you check before going live?} What a stranger can do. The server's API keys now need a code, and a test tries it without one.
 \item \textbf{What breaks on free hosting?} Sleep after idle, wiped disk, low RAM; ship a sample run, download
 results, one job at a time.
 \end{enumerate}
@@ -188,6 +189,19 @@ papers, and it wanted to ``correct'' three right numbers, because a second model
 table. I made it leave a cell alone when the log does not settle it. \emph{R:} All 20 cells are fixed by code, and none of the
 older papers changes. The lesson: test a new check on good data too, and read what your system makes with your own eyes.
 
+\textbf{Story 9: The step that made the paper worse.}
+\emph{S:} A finished paper had 2 figures and no results table. Its first draft had 6 figures and a table. \emph{T:} Find out where they went.
+\emph{A:} I compared all saved versions. The model that improves a section after the review was told to keep all figures, but it left some out, and
+nothing checked that. The reviewer's score stayed the same, so it did not warn me. I wrote a function that compares the figures and tables before and after
+a rewrite and puts back what is missing. \emph{R:} On the saved versions of that paper it brings back all four figures and the table. The lesson: an instruction in a
+prompt is a wish. If something must be true, check it with code.
+
+\textbf{Story 10: A result against my own guess.}
+\emph{S:} I had a good explanation for numbers in wrong cells, and the first test agreed with it (p = 0.02). \emph{T:} Find out if it is really true.
+\emph{A:} I repeated the test with new tables, and the effect was weaker (p = 0.057). So I fixed the number of tables and the rules in writing, and asked more models.
+\emph{R:} One part held clearly, and one part did not: columns that should not change did change in one model. I wrote down both. The
+lesson: one good p-value is a reason to repeat a test, not to stop.
+
 \subsection{The resume entry}
 \begin{tcolorbox}[colback=white, colframe=black!40, boxrule=0.5pt, arc=2pt]
 \small
@@ -203,14 +217,15 @@ automatic cleanup.
 per-run telemetry (tokens, p95 latency, fallbacks, compile rate) with an evaluation script.
 \item Built a red-team test for prompt injection (8 wordings, 4 entry points): successful attacks fell from 17 of 55 to 1 of 53
 on a 30B open model, after finding that prompt-level defences alone failed for the editing agent.
-\item Found and studied a silent failure, real numbers in the wrong table cells: code now repairs it, and controlled, paired
-experiments with written-down hypotheses look for the cause (ongoing).
-\item Real-time shared LaTeX editor (CRDT) with an AI co-author, 13 venue formats, word-level PDF--source links; Docker image, CI
-with fake models, and fallback chains over free open-weight models.
+\item Found and studied a silent failure, real numbers in the wrong table cells: code now repairs it. In pre-registered, paired tests
+(100 tables per model, two 30B open models so far) the wrong column was not random, and in one model a number that had to be left out was
+written in 63 of 75 wrong tables (ongoing).
+\item Real-time shared LaTeX editor (CRDT) with an AI co-author, 13 venue formats, word-level PDF--source links; deployed on Render
+from a Docker image, CI with fake models and a memory limit, and fallback chains over free open-weight models.
 \end{itemize}
 \end{tcolorbox}
-Change the numbers to your latest results before you send your resume. Add the GitHub link. Add ``deployed on Render'' and
-the live link only when it is really online. Say ``ongoing'' for the research until it is finished.
+Change the numbers to your latest results before you send your resume. Add the GitHub link and the live
+link (\url{https://paper-orchestra.onrender.com}), and open the site a few minutes before an interview, because it sleeps when nobody visits. Say ``ongoing'' for the research until it is finished.
 
 \subsection{Study plan}
 \begin{table}[!htbp]
@@ -226,7 +241,7 @@ changes. Practise the 30-second and 2-minute pitch daily. \\
 RAG over five PDFs of your choice. Answer questions A1--A12 and R1--R10 out loud. \\
 3 & Chapters 7--10. Read \code{server/app.py}, \code{metrics.py}, the tests. Add one test. Deploy to Render and GitHub
 Pages. Practise the 1,000-user design on paper. \\
-4 & Chapters 11--12. Practise all customer scenarios and STAR stories with a timer. Do two mock interviews. Update
+4 & Chapters 11, 12 and 14. Practise all customer scenarios and STAR stories with a timer. Do two mock interviews. Update
 the resume with your real numbers. \\
 \bottomrule
 \end{tabularx}

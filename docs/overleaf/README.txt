@@ -3,8 +3,8 @@ Open PaperOrchestra - LaTeX documents (IEEE format, single column)
 Files
   project_documentation.tex   project documentation
   study_guide.tex             study guide: LLMs, agents, LangGraph, RAG, backend, evaluation, deployment,
-                              Forward Deployed Engineering, interview questions, labs, source code appendix
-  guide/                      the study guide's chapters (g01 ... g14)
+                              Forward Deployed Engineering, interview questions, labs, research, source code appendix
+  guide/                      the study guide's chapters (g01 ... g15)
   preamble.tex                shared packages, boxes and flowchart styles used by both documents
   code/                       copies of the key source files, shown in the study guide's appendix
   results_table.tex           measured results (generated from real runs)

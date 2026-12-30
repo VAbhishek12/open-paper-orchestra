@@ -16,7 +16,8 @@ reviews the draft and fixes weak parts. The project rebuilds Google's PaperOrche
 keys and models with open weights. Nothing in it is paid. On top of the original idea it adds retrieval over the full text of cited papers (RAG), a live
 web dashboard, a LaTeX editor where several people and the agent work on the same paper, 13 conference and journal
 formats, a REST API, an MCP server, metrics for every run, a test against hidden orders in papers, automatic tests and a
-free hosting setup. This document explains what the system does, how each part works, how to run and host it, what we
+free hosting setup. It is online at \url{https://paper-orchestra.onrender.com}. A small study inside the project asks why language models put real
+numbers into the wrong table cell. This document explains what the system does, how each part works, how to run and host it, what we
 measured, and where it still falls short.
 \end{abstract}
 
@@ -206,6 +207,10 @@ where $s$ is the overall score and $a$ runs over the five sub-scores. Otherwise 
 previous version and stops. This rule stops the loop from making the paper worse, which happens often when a model
 edits its own work. If the reviewer's first model fails halfway and a backup model takes over, the older version is
 scored again by that same backup, so both scores come from one judge.
+
+\textbf{Figures and tables cannot get lost.} In one run the first draft had six figures and a results table, and the final paper had two figures
+and no table. The refine agent was told to keep them all, but it left some out, and the score did not show it. Now code compares every rewritten
+section with the old one and puts back each figure or table that is missing, behind the paragraph that mentions it.
 
 % =====================================================================
 \section{Retrieval Over the Cited Papers (RAG)}\label{sec:rag}
@@ -494,6 +499,62 @@ That does not prove each citation supports the exact sentence it is attached to.
 \end{itemize}
 
 % =====================================================================
+\section{A Small Study: Real Numbers in the Wrong Cell}\label{sec:study}
+Section~\ref{sec:wrongrow} describes a mistake that most checks miss: every number in a table is real, but some stand in the wrong cell. Code repairs it.
+This study asks why it happens.
+
+\textbf{Method.} Code makes tables of 12 by 12 with random names and numbers, so no model can know them. The model must write the table in LaTeX with a new column
+order. Code compares every cell. The guesses, the 100 tables per model and the statistics were written down in \code{research/PLAN.md} before
+the first answer of the main test.
+
+\textbf{Guess.} In the source, each row name is followed by the first number. When the model writes the row name again, it goes on with that number, even when another
+column should come first.
+
+\textbf{Test.} Every table has one extra column that must be left out, and is asked in three ways. After the row name stands the first number
+(\emph{last}), the word ``ok'' (\emph{apart}), or a number that must be left out (\emph{number}).
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[x=0.055cm]
+\foreach \y/\n/\v/\c/\t in {0/last/35.8/cWarn/{34 of 95}, -0.62/number/32.0/cWarn/{31 of 97}, -1.24/apart/20.0/cAgent/{20 of 100}, -2.5/last/60.6/cWarn/{57 of 94}, -3.12/number/75.8/cWarn/{75 of 99}, -3.74/apart/50.0/cAgent/{50 of 100}}
+ {\node[anchor=east, font=\small] at (-2,\y) {\n}; \fill[\c, draw=black!45] (0,\y-0.22) rectangle (\v,\y+0.22); \node[anchor=west, font=\footnotesize] at (\v+1,\y) {\t};}
+\draw[black!60] (0,0.4) -- (0,-4.1);
+\node[anchor=west, font=\small\bfseries] at (112,-0.62) {Nemotron 3.5 Lightning 30B};
+\node[anchor=west, font=\small\bfseries] at (112,-3.12) {Nemotron 3 Nano Omni 30B};
+\end{tikzpicture}
+\caption{Tables in which the first written column was wrong. The length of a bar is the share of finished tables.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\caption{The planned comparisons. Same tables in both ways, exact McNemar test, Holm correction over the four comparisons so far}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Model} & \textbf{Comparison} & \textbf{Pairs} & \textbf{Only first wrong} & \textbf{Only \emph{apart} wrong} & \textbf{p} & \textbf{p (Holm)} \\
+\midrule
+Lightning & last against apart & 95 & 23 & 8 & 0.011 & 0.023 \\
+Lightning & number against apart & 97 & 15 & 3 & 0.0075 & 0.023 \\
+Nano Omni & last against apart & 94 & 21 & 10 & 0.071 & 0.071 \\
+Nano Omni & number against apart & 99 & 30 & 4 & 0.0000062 & 0.000025 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{What we can say.}
+\begin{itemize}
+\item The mistake is not random. In \emph{last}, 82 of 91 wrong first columns held exactly the first column of the source.
+\item In Nano Omni, the number that must be left out was written in 63 of 75 wrong tables. In Lightning in 9 of 31.
+\item A word between the name and the number helped Lightning. In Nano Omni the difference is too small to be sure.
+\item One result speaks against the guess. In Lightning the other columns changed about as much (55 wrong tables against 39), so the extra column changes the
+whole task and not only the start of a row.
+\item Even in \emph{apart} the first column was wrong in 20 to 50 of about 100 tables. There must be other causes too.
+\end{itemize}
+
+\textbf{What is still open.} A third model, GPT-OSS 20B, is being asked. Of the eight models that were tried, four never made this mistake in 11 or 12 tables, so it is not a
+rule for all models. One more gave no finished answer. A test that blocks single attention heads in a small open model is prepared (\code{research/look\_inside.ipynb}) and has no result
+yet. All numbers and the earlier tests are in \code{research/RESULTS.md}.
+
+% =====================================================================
 \section{Testing and Code Quality}
 There are offline tests (\code{pytest}) that need no network and no keys:
 \begin{itemize}
@@ -504,7 +565,8 @@ overlap, reference removal, BM25 ranking, rank fusion, per-paper limit).
 \item \textbf{API tests} use FastAPI's test client for health, providers, runs, file access (including a path
 escape attempt) and input checks.
 \end{itemize}
-\code{ruff} checks the code style. GitHub Actions runs both on every push.
+\code{ruff} checks the code style. GitHub Actions runs both on every push. It also builds the Docker image, starts it with only 512 MB of memory like the
+free host, opens the example paper in the editor and builds its PDF, and builds a paper in every format.
 
 % =====================================================================
 \section{Running It}
@@ -529,9 +591,9 @@ A LaTeX engine (MiKTeX or TeX Live) is needed for PDFs. The Docker image already
 \toprule
 \textbf{Part} & \textbf{Host} & \textbf{Notes} \\
 \midrule
-Backend & Render free web service (Docker) & No card. 512 MB RAM, 0.1 CPU. Sleeps after 15 minutes without traffic; the
+Backend and dashboard & Render free web service (Docker) & One address for both. No card. 512 MB RAM, 0.1 CPU. Sleeps after 15 minutes without traffic; the
 first visit after that takes about a minute. Disk is wiped on restart. \\
-Dashboard & GitHub Pages & Free and always on. Built by \code{deploy/build\_frontend.py}. \\
+Dashboard only & GitHub Pages (optional) & Free and always on. Built by \code{deploy/build\_frontend.py}. \\
 Code and tests & GitHub, GitHub Actions & Tests and lint on every push. \\
 Models & Free API tiers & Keys stored as Render environment variables, never in the repo. \\
 \bottomrule
@@ -541,8 +603,20 @@ Models & Free API tiers & Keys stored as Render environment variables, never in 
 Steps:
 \begin{enumerate}
 \item Push the repository to GitHub.
-\item On Render choose New, then Blueprint, and pick the repository. \code{render.yaml} sets up the service. Paste
-the API keys when asked.
+\item On Render choose New, then Blueprint, and paste the address of the repository under Public Git Repository. \code{render.yaml} sets up
+the service. Paste the API keys when asked. They are stored on Render and never in the repository.
+\item Render makes a code called \code{EDIT\_CODE} (see Environment there). The site asks the owner for it once.
+\item After a later push, choose Manual Deploy on Render. It updates by itself only if the GitHub account is connected.
+\end{enumerate}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/live_site.jpg}
+\caption{The live site on Render's free plan, 30 December 2026.}
+\end{figure}
+
+If the dashboard should also run on GitHub Pages:
+\begin{enumerate}
 \item In the GitHub repository, set Pages to deploy from GitHub Actions and add a variable \code{API\_BASE} with the
 Render address. The \code{pages.yml} workflow publishes the dashboard.
 \item On Render, set \code{ALLOWED\_ORIGINS} to the GitHub Pages address so the browser lets the two talk.
@@ -555,6 +629,8 @@ plan), or any small server with \code{docker compose up}.
 \begin{itemize}
 \item \textbf{Keys:} read from \code{.env} or host settings; \code{.env} is never committed. Keys typed in the
 dashboard are used for one job and wiped.
+\item \textbf{Strangers:} on a public server the owner's API keys work only with the code \code{EDIT\_CODE}. Without it, a visitor can look at the examples or
+write a paper with an own free key. LaTeX does not get the keys at all.
 \item \textbf{Files:} run IDs are checked against a strict pattern, and file paths must stay inside the run folder.
 \item \textbf{Input size:} the idea, log and guidelines have length limits.
 \item \textbf{Outside text:} cleaned, marked as data, and the answers are checked (Section~\ref{sec:guard}).
@@ -568,7 +644,7 @@ refuses any name that does not end in \code{:free}.
 should follow their venue's rules on AI-assisted writing.
 \end{itemize}
 
-\subsection{Real numbers in the wrong row}
+\subsection{Real numbers in the wrong row}\label{sec:wrongrow}
 In one run the model wrote a results table where every number was real, but the rows for full fine-tuning, LoRA and DoRA had
 each other's values: 20 cells were wrong. A check that only asks ``is this number in the log?'' says yes to all of them.
 Now code looks up every cell by its row name and column name and puts the author's value back (\code{facts.py}). It leaves a
@@ -622,6 +698,7 @@ dashboard/      web dashboard and LaTeX editor (HTML, CSS, JS)
 deploy/         build_frontend.py for GitHub Pages
 eval/           evaluation script, hidden-order test and results
 tests/          offline tests
+research/       the study about numbers in the wrong cell: plan, code, notebook, results
 examples/       demo inputs and two finished runs (local, cloud)
 docs/           this document, the study guide, API key guide
 render.yaml, Dockerfile, docker-compose.yml, .github/workflows/
@@ -633,7 +710,7 @@ render.yaml, Dockerfile, docker-compose.yml, .github/workflows/
 limits without notice. The reviewer is a model, not a person. Only arXiv papers get full-text retrieval. The
 number check looks up tables and charts by row and column, but in sentences it only finds numbers that do not exist: a
 right number in a wrong sentence can still pass. Free hosts
-sleep and lose files on restart.
+sleep and lose files on restart. Papers written on a public server can be read by every visitor, because there are no user accounts yet.
 
 \textbf{Next steps.} Store runs in object storage and a database; add a job queue so many users can run at once;
 add a reranker model to RAG; check each citation against the full text and not only the abstract; add more
