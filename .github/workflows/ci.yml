@@ -17,4 +17,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t paper .
-      - run: docker run --rm paper sh -c "pip install -q pytest && ALL_FORMATS=1 python -m pytest -q tests/test_research.py -k builds"
+      - run: docker run --rm -e GITHUB_ACTIONS paper sh -c "pip install -q pytest && ALL_FORMATS=1 python -m pytest -q tests/test_research.py -k builds"

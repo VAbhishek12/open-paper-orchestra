@@ -2,10 +2,11 @@
 FROM python:3.11-slim
 
 # LaTeX for all paper formats. pdflatex is used here, not Tectonic, because it can be told to read no file outside the
-# paper's folder, which matters on a server where strangers edit papers.
+# paper's folder, which matters on a server where strangers edit papers. cm-super holds the sharp (vector) form of the
+# standard fonts; without it some formats get blurry letters or do not build with microtype.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         texlive-latex-base texlive-latex-recommended texlive-latex-extra \
-        texlive-fonts-recommended texlive-publishers texlive-science lmodern \
+        texlive-fonts-recommended texlive-publishers texlive-science lmodern cm-super \
     && rm -rf /var/lib/apt/lists/*
 
 # Run as a normal user, not root
