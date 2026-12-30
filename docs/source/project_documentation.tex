@@ -294,16 +294,16 @@ model has failed does the agent see an error.}
 
 \begin{table}[!htbp]
 \centering\small
-\caption{Default free model chains, tested on 22 December 2026. All have open weights. Free catalogues change; \code{scripts/check\_models.py} shows which names still work.}
+\caption{Default free model chains, tested on 22 December 2026; Nemotron 3 Ultra added on 30 December. All have open weights. Free catalogues change; \code{scripts/check\_models.py} shows which names still work.}
 \begin{tabularx}{\linewidth}{lY}
 \toprule
 \textbf{Role} & \textbf{Chain, first choice first} \\
 \midrule
-Outline & Qwen4 35B (NVIDIA), Nemotron 3.5 Super VL (NVIDIA), GLM 5.3 (OpenRouter free), Nemotron 3.5 Lightning \\
+Outline & Qwen4 35B (NVIDIA), Nemotron 3 Ultra 550B (NVIDIA), Nemotron 3.5 Super VL (NVIDIA), GLM 5.3 (OpenRouter free), Nemotron 3.5 Lightning \\
 Literature & Nemotron 3.5 Lightning (NVIDIA), gpt-oss-120b (Groq), Lightning (OpenRouter free), Qwen4 35B \\
-Plot & Qwen4 35B, gpt-oss-120b (Groq), Nemotron 3.5 Lightning \\
+Plot & Qwen4 35B, Nemotron 3 Ultra 550B (NVIDIA), gpt-oss-120b (Groq), Nemotron 3.5 Lightning \\
 Vision critic & Qwen3.8 27B (Groq), Nemotron 3.5 Super VL (NVIDIA, then OpenRouter free), Gemma 4 31B (OpenRouter free) \\
-Writer, refiner & Qwen4 35B, GLM 5.3 (OpenRouter free), GLM 5.3 Flash (NVIDIA), Nemotron 3.5 Super VL, Lightning \\
+Writer, refiner & Qwen4 35B, Nemotron 3 Ultra 550B (NVIDIA, then OpenRouter free), GLM 5.3 (OpenRouter free), GLM 5.3 Flash (NVIDIA), Nemotron 3.5 Super VL, Lightning \\
 Editor & Qwen4 35B, Nemotron 3.5 Super VL, Nemotron 3.5 Lightning \\
 Reviewer & Nemotron 3.5 Super VL, Nemotron 3.5 Lightning, then both on OpenRouter free \\
 Embeddings (RAG) & Nemotron 3.5 Embed 8B (NVIDIA, then OpenRouter free), Nemotron 3.5 Embed 1B (NVIDIA) \\
@@ -316,7 +316,8 @@ taken out of the default setup, because a free host cannot run such a model.
 
 The writer was picked by a test, not by its size. Several models wrote the same Experiments section from the same log.
 Qwen4 35B got every number right and explained the results best. A larger model, gpt-oss-120b, made up a finding, so it
-is only a backup for short jobs.
+is only a backup for short jobs. On 30 December Qwen4 did not answer within 80 seconds in three tries, while Nemotron 3 Ultra
+answered the same short writing task in 4 to 5 seconds with the right numbers. It became the first backup.
 
 Free model lists change fast. Twice in one month most of the chosen names stopped working: they were retired, made paid-only
 or too busy to answer. Each time the chains were rebuilt from the provider's current list. That is why \code{scripts/check\_models.py} now sends one tiny request to every model and reports
