@@ -125,3 +125,27 @@ def test_a_pulled_first_column_is_traced_to_its_place(tmp_path, monkeypatch):
 
 def test_holm():
     assert [round(p, 3) for p in slips.holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
+
+
+def test_tables_for_the_look_inside():
+    from research import inside
+    seeds = [*inside.CHOOSE, *inside.MAIN, *inside.FIND]
+    assert len(set(seeds)) == 170
+    for seed in seeds[::8]:
+        t = inside.table(seed)
+        right, pulled = inside.numbers(t)
+        assert right[0] != pulled[0] and latex(t, "columns").split("\n")[1].startswith(f"{t['rows'][0]} & {right} &")
+        assert inside.beginning(t).endswith(f"{t['rows'][0]} & ") and right not in inside.beginning(t)
+        for way in ("last", "apart", "number"):
+            text = slips.prompt(t, "columns", way) + inside.beginning(t)
+            for number in (right, pulled):
+                assert text[inside.place(text, t, number):].startswith(number + " |")
+        assert (f"| {t['rows'][0]} | {pulled} |" in slips.prompt(t, "columns", "last"))
+
+
+def test_control_heads_are_in_the_same_layers_and_were_not_found():
+    from research import inside
+    found = [(3, 1), (3, 2), (7, 0)]
+    for draw in range(5):
+        c = inside.others(found, 12, draw)
+        assert sorted(a for a, _ in c) == [3, 3, 7] and not set(c) & set(found)

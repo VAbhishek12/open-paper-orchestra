@@ -241,7 +241,7 @@ def jobs(test: int, tables: int):
             yield {"test": test, "seed": seed, "task": x if test == 1 else "copy", "shared": 0 if test == 1 else x}
 
 
-def run(model: str, test: int, tables: int, workers: int, seconds: float) -> None:
+def run(model: str, test: int, tables: int, workers: int, seconds: float, words: int = 6000) -> int:
     from orchestra.llm import LLM, load_dotenv
     load_dotenv(ROOT / ".env")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -258,7 +258,7 @@ def run(model: str, test: int, tables: int, workers: int, seconds: float) -> Non
             return
         t = share(make(j["seed"] + 1000 * test, j.get("size", ROWS), j.get("size", COLS)), j["shared"])
         try:
-            answer = llm.chat(prompt(t, j["task"], j.get("check", "")), temperature=0.0, max_tokens=6000)
+            answer = llm.chat(prompt(t, j["task"], j.get("check", "")), temperature=0.0, max_tokens=words)
         except Exception as e:
             failed.append(str(e)[:120])
             return
@@ -266,7 +266,28 @@ def run(model: str, test: int, tables: int, workers: int, seconds: float) -> Non
             h.write(json.dumps({**j, "model": model, **score(t, j["task"], answer), "answer": answer}) + "\n")
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, todo))
-    print(f"{model}: test {test}, {len(todo)} open, {len(failed)} without an answer", failed[:1])
+    print(f"{model}: test {test}, {len(todo)} open, {len(failed)} without an answer", failed[:1], flush=True)
+    return len(todo)
+
+
+def goes_on_to_main(model: str, wanted: int = 12) -> bool:
+    """The rule of the plan: all 12 tables asked, at least 10 finished, the first written column wrong in at least 2."""
+    f = OUT / (re.sub(r"[^\w.-]+", "_", model) + ".jsonl")
+    data = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
+    six = first_columns(data, 6)
+    enough = len(six) >= 10 and sum(x["last"]["first"] for x in six.values()) >= 2
+    return sum(r["test"] == 6 for r in data) >= wanted and (enough or "nemotron-3.5-lightning" in model)
+
+
+def auto(model: str, workers: int, seconds: float, words: int) -> None:
+    """Test 6, and then test 7 if the rule says so. Failed answers are asked again until the time is over."""
+    end = time.time() + seconds
+    for test, tables in ((6, 12), (7, 100)):
+        if test == 7 and not goes_on_to_main(model):
+            print(f"{model}: does not go on to the main test", flush=True)
+            return
+        while time.time() < end and run(model, test, tables, workers, min(600, end - time.time()), words):
+            time.sleep(5)
 
 
 def holm(ps: list[float]) -> list[float]:
@@ -325,8 +346,9 @@ def main_test(wanted: int = 100) -> str:
     for m, x in done.items():
         for w in WAYS[7]:
             held = [t[w]["holds"] for t in x.values() if w in t and t[w]["first"]]
+            other = sum(0 < h < 12 for h in held)
             out.append(f"- {m}, *{w}*: {len(held)} wrong first columns. First column of the source {held.count(0)}, "
-                       f"column to leave out {held.count(12)}, another column {sum(0 < h < 12 for h in held)}, mixed {held.count(-1)}")
+                       f"column to leave out {held.count(12)}, another column {other}, mixed {held.count(-1)}")
     return "\n".join(out)
 
 
@@ -390,15 +412,18 @@ def report() -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["run", "report", "main"])
+    ap.add_argument("what", choices=["run", "auto", "report", "main"])
     ap.add_argument("--model")
     ap.add_argument("--test", type=int, choices=[1, 2, 4, 5, 6, 7], default=7)
     ap.add_argument("--tables", type=int, default=20)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seconds", type=float, default=3600, help="stop starting new tables after this time")
+    ap.add_argument("--max-tokens", type=int, default=6000, help="smaller for models with a short memory")
     a = ap.parse_args()
     if a.what == "run":
-        run(a.model, a.test, a.tables, a.workers, a.seconds)
+        run(a.model, a.test, a.tables, a.workers, a.seconds, a.max_tokens)
+    elif a.what == "auto":
+        auto(a.model, a.workers, a.seconds, a.max_tokens)
     else:
         print(main_test() if a.what == "main" else report())
 

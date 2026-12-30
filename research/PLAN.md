@@ -118,3 +118,21 @@ Tests 6 and 7 decide the question, with the number of tables fixed now.
   If a free model stops being offered before its 100 tables are done, it is reported with the tables it has and marked as not finished.
 - **What would prove us wrong:** no difference in main comparison 1 in Nemotron 3.5 Lightning with 100 new tables, or a difference that is
   just as large in the other columns.
+
+**30 December 2026, before test 8 was run, and before the comparisons of test 7 were known.** Test 8 looks inside a small open model.
+
+- **H8, some attention heads pull.** When the model has written the first row name and must write the first number, a few heads look
+  at the number that followed this name in the source. If they cannot look there, the wrong number loses its pull.
+- **Models.** Qwen2.5 1.5B, 3B and 7B Instruct. 20 tables choose: the smallest one that writes the right number in at least 8 tables and the
+  first number of the source row in at least 2. If none does, this is the result, and the size of the tables is not changed until it fits.
+- **Tables.** 12 by 12, new column order. The model gets the start of a correct answer, up to the first row name. The right number and the
+  first number of the source row start with different digits.
+- **Measure.** *Gap*: log-probability of the first digit of the right number minus that of the first number in the source row.
+- **Step 1, 100 tables.** The gap is smaller in the way *last* than in *apart* (95% bootstrap interval of the paired difference
+  without 0). The same measure as H6, but finer, because it does not need a full mistake.
+- **Step 2, 50 other tables.** Find the 10 heads that look most from the last position to the first digit of the first source number.
+- **Step 3, the 100 tables of step 1.** Block only this look, only in these 10 heads. Control: block the same look in 10 other heads of
+  the same layers, drawn at random, 5 draws. **Main comparison:** the gap grows more with the 10 found heads than with the control.
+- **Also reported:** how the right number alone changes (the heads may be needed for correct copying too), how many tables become right,
+  and whether the 10 heads are induction heads. That is measured apart, on random words that are repeated, without any table.
+- **What would prove us wrong:** no smaller gap in step 1, or no difference to the control in step 3.
