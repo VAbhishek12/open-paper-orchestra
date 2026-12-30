@@ -9,7 +9,7 @@ license = { text = "MIT" }
 [tool.ruff]
 line-length = 130
 target-version = "py310"
-extend-exclude = ["runs", "examples", "docs/overleaf/code"]
+extend-exclude = ["runs", "examples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B"]

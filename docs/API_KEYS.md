@@ -42,7 +42,7 @@ delete it on the provider's site and make a new one.
 ## Check that the keys work
 
 ```powershell
-python docs/check_models.py
+python scripts/check_models.py
 ```
 
 It sends one tiny request to every model in `config.json` and shows which model each role will use.

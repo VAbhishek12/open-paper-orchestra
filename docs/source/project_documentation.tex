@@ -294,7 +294,7 @@ model has failed does the agent see an error.}
 
 \begin{table}[!htbp]
 \centering\small
-\caption{Default free model chains, tested on 22 December 2026. All have open weights. Free catalogues change; \code{docs/check\_models.py} shows which names still work.}
+\caption{Default free model chains, tested on 22 December 2026. All have open weights. Free catalogues change; \code{scripts/check\_models.py} shows which names still work.}
 \begin{tabularx}{\linewidth}{lY}
 \toprule
 \textbf{Role} & \textbf{Chain, first choice first} \\
@@ -319,7 +319,7 @@ Qwen4 35B got every number right and explained the results best. A larger model,
 is only a backup for short jobs.
 
 Free model lists change fast. Twice in one month most of the chosen names stopped working: they were retired, made paid-only
-or too busy to answer. Each time the chains were rebuilt from the provider's current list. That is why \code{docs/check\_models.py} now sends one tiny request to every model and reports
+or too busy to answer. Each time the chains were rebuilt from the provider's current list. That is why \code{scripts/check\_models.py} now sends one tiny request to every model and reports
 which model each role will use. The dashboard's Models page shows the same chains, which providers have a key on the
 server, and which models answered in saved runs.
 
@@ -593,7 +593,7 @@ A LaTeX engine (MiKTeX or TeX Live) is needed for PDFs. The Docker image already
 \midrule
 Backend and dashboard & Render free web service (Docker) & One address for both. No card. 512 MB RAM, 0.1 CPU. Sleeps after 15 minutes without traffic; the
 first visit after that takes about a minute. Disk is wiped on restart. \\
-Dashboard only & GitHub Pages (optional) & Free and always on. Built by \code{deploy/build\_frontend.py}. \\
+Dashboard only & GitHub Pages (optional) & Free and always on. Built by \code{scripts/build\_frontend.py}. \\
 Code and tests & GitHub, GitHub Actions & Tests and lint on every push. \\
 Models & Free API tiers & Keys stored as Render environment variables, never in the repo. \\
 \bottomrule
@@ -695,12 +695,12 @@ orchestra/      graph.py (LangGraph), pipeline.py (graph steps), agents.py (5 ag
 server/         app.py (API), projects.py (papers in the editor), collab.py (live typing, agent),
                 sync.py (word link between text and PDF)
 dashboard/      web dashboard and LaTeX editor (HTML, CSS, JS)
-deploy/         build_frontend.py for GitHub Pages
+scripts/        check the models, make the results table, build the pages for GitHub Pages
 eval/           evaluation script, hidden-order test and results
 tests/          offline tests
 research/       the study about numbers in the wrong cell: plan, code, notebook, results
 examples/       demo inputs and two finished runs (local, cloud)
-docs/           this document, the study guide, API key guide
+docs/           this document and the API key guide
 render.yaml, Dockerfile, docker-compose.yml, .github/workflows/
 \end{lstlisting}
 

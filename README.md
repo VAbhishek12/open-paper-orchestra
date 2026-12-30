@@ -2,10 +2,15 @@
 
 # Open PaperOrchestra
 
+[![tests](https://github.com/VAbhishek12/open-paper-orchestra/actions/workflows/ci.yml/badge.svg)](https://github.com/VAbhishek12/open-paper-orchestra/actions/workflows/ci.yml)
+
+**[Open the live site](https://paper-orchestra.onrender.com)** · [Read the project document (PDF)](docs/Project_Document.pdf) · [See a finished paper (PDF)](examples/sample_cloud_run/paper_final.pdf)
+
 **You bring an idea and your experiment results. Five AI agents write the research paper: text, figures, real references
 and a finished PDF in your conference's format. Then you edit it together with other people in the browser.**
 
-Everything runs on free AI models with open weights, called over the internet. There is no model to install.
+Everything runs on free AI models with open weights, called over the internet. There is no model to install. The live site
+sleeps when nobody visits, so the first page can take about a minute.
 
 <p align="center"><img src="docs/images/editor.png" width="98%" alt="The LaTeX editor: text on the left, PDF on the right, two people in the same paper"></p>
 <p align="center"><img src="docs/images/runs.png" width="49%" alt="A finished paper in the dashboard"> <img src="docs/images/figures.png" width="49%" alt="Figures made by the plotting agent"></p>
@@ -81,6 +86,12 @@ python -m orchestra.mcp_server                                          # MCP se
 
 For your own paper, make a folder with `idea.md` and `experimental_log.md`, like in [examples/demo](examples/demo).
 
+## The study inside
+
+Language models sometimes put a real number into the wrong table cell. Most checks miss it, because the number exists. We ask why,
+with made-up tables, guesses written down before the test, and paired statistics. Two models are finished, one more is running:
+[results so far](research/RESULTS.md), [plan](research/PLAN.md).
+
 ## Put it online for free
 
 1. On [Render](https://render.com) choose **New → Blueprint** and paste the address of this repository under **Public Git Repository**.
@@ -104,7 +115,8 @@ dashboard/    the web pages
 eval/         tools and results for measuring quality and safety
 research/     a small study: why do AI models put a real number into the wrong table cell?
 tests/        tests that need no internet and no keys (pip install -r requirements-dev.txt, then python -m pytest)
-docs/         project document and study guide
+docs/         project document and how to get free keys
+scripts/      small helpers, for example to check which models answer
 examples/     demo input and finished papers
 ```
 

@@ -3,3 +3,9 @@
 *.png binary
 *.jpg binary
 *.zip binary
+# GitHub's language bar should count only the code of this project
+orchestra/paper_formats/** linguist-vendored
+dashboard/editor.js linguist-generated
+examples/** linguist-documentation
+docs/** linguist-documentation
+*.ipynb linguist-documentation

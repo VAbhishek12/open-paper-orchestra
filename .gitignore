@@ -4,7 +4,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-docs/build/
 *.aux
 *.blg
 *.bbl
@@ -22,7 +21,6 @@ site/
 .venv/
 venv/
 *.egg-info/
-docs/overleaf/code/
 
 # bundled example runs are kept whole (must stay after the patterns above)
 !examples/sample_run/**

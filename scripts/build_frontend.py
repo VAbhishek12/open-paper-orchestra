@@ -1,6 +1,6 @@
 """Copy the dashboard into a static folder that any free static host can serve.
 
-    python deploy/build_frontend.py --api https://your-backend.onrender.com --out site
+    python scripts/build_frontend.py --api https://your-backend.onrender.com --out site
 
 The dashboard then calls that backend. Set ALLOWED_ORIGINS on the backend to the
 address of the static site, so the browser lets the two talk to each other.

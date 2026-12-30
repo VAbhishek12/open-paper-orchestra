@@ -1,7 +1,7 @@
 """Check which model names in a config still work with the keys in .env. Never prints key values.
 
-    python docs/check_models.py                 # the models in config.json
-    python docs/check_models.py my_config.json
+    python scripts/check_models.py                 # the models in config.json
+    python scripts/check_models.py my_config.json
 
 For each provider:model it sends one tiny request. OK means the model answered. A 404 or 410 means the name is
 retired: replace it. 429 or 503 means busy or out of free quota right now: try again later. Free catalogues change

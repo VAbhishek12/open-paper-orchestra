@@ -1,7 +1,7 @@
-"""Writes docs/overleaf/results_table.tex from finished runs (python docs/make_results_table.py [run dirs...]).
+"""Writes docs/source/results_table.tex from finished runs (python scripts/make_results_table.py [run dirs...]).
 
 With no arguments it uses examples/sample_run plus every finished run in runs/.
-Give a label with "=": python docs/make_results_table.py examples/sample_run "runs/demo3=earlier run, no RAG"
+Give a label with "=": python scripts/make_results_table.py examples/sample_run "runs/demo3=earlier run, no RAG"
 """
 import sys
 from pathlib import Path
@@ -57,7 +57,7 @@ def main(dirs, labels=None):
              " & ".join(rf"\textbf{{{h}}}" for h in head) + r" \\", r"\midrule"]
     lines += [" & ".join(row) + r" \\" for row in rows]
     lines += [r"\bottomrule", r"\end{tabular}}", r"\end{table}"]
-    out = ROOT / "docs" / "overleaf" / "results_table.tex"
+    out = ROOT / "docs" / "source" / "results_table.tex"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     # headline numbers as macros (used in the study guide's resume entry)
@@ -65,7 +65,7 @@ def main(dirs, labels=None):
     prec = f"{round(100 * sum(precs) / len(precs))}\\%" if precs else "most"
     macros = [f"\\newcommand{{\\RESUMEprecision}}{{{prec}}}",
               f"\\newcommand{{\\RESUMEruns}}{{{len(rows)}}}"]
-    (ROOT / "docs" / "overleaf" / "metrics_macros.tex").write_text("\n".join(macros) + "\n", encoding="utf-8")
+    (ROOT / "docs" / "source" / "metrics_macros.tex").write_text("\n".join(macros) + "\n", encoding="utf-8")
     print(f"wrote {out} with {len(rows)} run(s); citation precision {prec}")
 
 

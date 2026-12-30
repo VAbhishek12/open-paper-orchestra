@@ -1,11 +1,9 @@
 # Publishes the dashboard to GitHub Pages.
 # Repo Settings -> Pages -> Source: GitHub Actions.
 # Repo Settings -> Secrets and variables -> Actions -> Variables -> API_BASE = your backend address.
-# Until API_BASE is set the job is skipped. After setting it, run the workflow once from the Actions tab.
+# Start it from the Actions tab. It is not needed when the server shows the dashboard itself, as on Render.
 name: dashboard
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,20 +11,19 @@ permissions:
   id-token: write
 jobs:
   deploy:
-    # skipped until the API_BASE variable is set, so pushes before hosting is set up stay green
     if: ${{ vars.API_BASE != '' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: python deploy/build_frontend.py --api "${{ vars.API_BASE }}" --out site
-      - uses: actions/upload-pages-artifact@v3
+      - run: python scripts/build_frontend.py --api "${{ vars.API_BASE }}" --out site
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
