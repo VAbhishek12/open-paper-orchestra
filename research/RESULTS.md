@@ -33,7 +33,39 @@ What the wrong first column holds:
 - Of the eight models that were asked, three passed the rule for the main test. Qwen4 35B, Inkling 2 Mini, Inkling 2 Small and
   Laguna XS 2.1 never got the first column wrong in 11 or 12 finished tables. ALLaM 2 7B gave no finished answer, so nothing can be said about it.
 
-**What comes next:** GPT-OSS 20B, and test 8, which blocks the look at that number inside a small model.
+**What comes next:** GPT-OSS 20B.
+
+## Test 8, 30 December 2026: looking inside Qwen2.5 7B
+
+Qwen2.5 7B passed the rule: right in 16 of 20 tables, first source number in 2 of 20. *Gap* is how much more likely the right number is
+than the first number of the source row (difference of log-probabilities).
+
+**Step 1, not supported.** The gap is not clearly smaller when the number stands next to the row name.
+
+| Way | Right number written | First source number written | Column to leave out written | Mean gap |
+|---|---|---|---|---|
+| *last* | 94 of 100 | 2 | 0 | 8.95 |
+| *apart* | 95 of 100 | 1 | 0 | 9.28 |
+| *number* | 86 of 100 | 4 | 4 | 8.44 |
+
+*last* minus *apart*: -0.33 (95% interval -0.85 to +0.21).
+
+**Step 3, the main comparison, supported.** Ten heads that look at the first source number were blocked from looking there.
+
+| Change when the look is blocked | The 10 found heads | 10 random heads of the same layers | Found minus random |
+|---|---|---|---|
+| Gap | +1.07 (+0.86 to +1.28) | +0.01 (-0.06 to +0.08) | **+1.06 (+0.86 to +1.26)** |
+| Right number | +0.01 (-0.00 to +0.01) | +0.01 (+0.00 to +0.02) | -0.00 (-0.01 to +0.01) |
+| Wrong first source number | -1.06 (-1.27 to -0.86) | -0.00 (-0.07 to +0.07) | -1.06 (-1.27 to -0.87) |
+
+- **These heads make the wrong number more likely.** Without their look it is about a third as likely (e to the power -1.06 is 0.35).
+  The right number stays as likely as before.
+- **Five of the ten are among the ten strongest induction heads**, heads that look at what came after the same word the first time. The
+  one that looks most (layer 14, head 0: 0.44 of its attention) is one of them.
+- **It did not change the answers here:** 94 tables were right before and 94 after. The model is right so often that there was little to repair,
+  and the effect of 1.06 is small next to the gap of about 9.
+- **Fair summary:** the plan needed both steps for full support, and step 1 failed. So the heads carry a pull towards the first source
+  number, but this test does not show that they cause the mistakes, or that the word in between weakens the pull. It is one model.
 
 **Test 8, first try (30 December 2026, Kaggle, 2 x T4).** The two smaller models do not make the mistake, so they cannot show where it
 comes from: Qwen2.5 1.5B wrote the right first number in 20 of 20 tables, Qwen2.5 3B in 19 of 20, and neither ever wrote the first

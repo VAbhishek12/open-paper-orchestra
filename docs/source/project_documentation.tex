@@ -552,8 +552,21 @@ whole task and not only the start of a row.
 \end{itemize}
 
 \textbf{What is still open.} A third model, GPT-OSS 20B, is being asked. Of the eight models that were tried, four never made this mistake in 11 or 12 tables, so it is not a
-rule for all models. One more gave no finished answer. A test that blocks single attention heads in a small open model has started (\code{research/look\_inside.ipynb}).
-Two small models did not make the mistake at all, so the test continues with a larger one. All numbers and the earlier tests are in \code{research/RESULTS.md}.
+rule for all models. One more gave no finished answer.
+
+\textbf{A look inside a model.} In Qwen2.5 7B, ten attention heads look most at the first source number. When they were blocked from looking there, that wrong number became
+about a third as likely, and the right number did not change. Blocking ten random heads did nothing (Figure~\ref{fig:inside}). Five of the ten are strong induction heads: they look at
+what followed the same word the first time. Two limits: the model was right in 94 of 100 tables before and after, so this does not show that the heads cause the
+mistakes. And the word in between did not clearly weaken the pull in this model, although the plan expected it.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/inside_effect.png}
+\caption{What happens in Qwen2.5 7B when ten heads cannot look at the first source number (100 tables).}
+\label{fig:inside}
+\end{figure}
+
+All numbers and the earlier tests are in \code{research/RESULTS.md}.
 
 % =====================================================================
 \section{Testing and Code Quality}
